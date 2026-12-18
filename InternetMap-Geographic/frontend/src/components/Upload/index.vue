@@ -29,11 +29,9 @@
 
 <script setup lang="ts">
 import {ref} from 'vue'
-import yaml from 'js-yaml'
 import type {UploadFile, UploadInstance, UploadProps, UploadRawFile} from 'element-plus'
 import {ElMessage, genFileId} from 'element-plus'
 import {UploadFilled} from '@element-plus/icons-vue'
-import {genVisData} from "@/utils/tools.ts"
 
 interface Props {
   mapData: any
@@ -47,6 +45,7 @@ const loading = ref(false)
 const currentFile = ref<File | null>(null)
 const processedData = ref<any>(null)
 const fileType = ref<'yaml' | 'json' | null>(null)
+let parseWorker: Worker | undefined
 const handleExceed: UploadProps['onExceed'] = (files) => {
   upload.value!.clearFiles()
   const file = files[0] as UploadRawFile
@@ -62,52 +61,22 @@ const handleFileChange = (file: UploadFile) => {
   }
 }
 
-const parseFileContent = (file: File): Promise<any> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    const fileName = file.name.toLowerCase()
-
-    reader.onload = (e) => {
-      try {
-        let parsed
-        const content = e.target?.result as string
-        const parts = fileName.split('.')
-        const suffix = parts[parts.length - 1]!.toLowerCase()
-        switch (suffix) {
-          case 'yml':
-          case 'yaml':
-            parsed = yaml.load(content)
-            parsed = genVisData(parsed!)
-            fileType.value = 'json'
-            resolve({
-              type: 'json',
-              fileName: file.name,
-              content: parsed,
-              raw: content
-            })
-            break
-          case 'json':
-            parsed = JSON.parse(content)
-            fileType.value = 'json'
-            resolve({
-              type: 'json',
-              fileName: file.name,
-              content: parsed,
-              raw: content
-            })
-            break
-          default:
-            reject(new Error('Unsupported file type'))
-        }
-      } catch (error: any) {
-        reject(new Error(`Parsing failed: ${error.message}`))
-      }
-    }
-
-    reader.onerror = () => reject(new Error('File reading failed'))
-    reader.readAsText(file)
-  })
-}
+const parseFileContent = (file: File): Promise<any> => new Promise((resolve, reject) => {
+  parseWorker?.terminate()
+  parseWorker = new Worker(new URL('@/workers/composeUpload.worker.ts', import.meta.url), { type: 'module' })
+  parseWorker.onmessage = (event: MessageEvent) => {
+    parseWorker?.terminate()
+    parseWorker = undefined
+    if (event.data?.error) reject(new Error(event.data.error))
+    else resolve({ type: 'json', fileName: file.name, content: event.data.content })
+  }
+  parseWorker.onerror = (event) => {
+    parseWorker?.terminate()
+    parseWorker = undefined
+    reject(new Error(event.message || 'File parsing failed'))
+  }
+  parseWorker.postMessage({ file })
+})
 
 const parseFile = async () => {
   if (!currentFile.value) {
@@ -135,5 +104,7 @@ const clearFile = () => {
   currentFile.value = null
   processedData.value = null
   fileType.value = null
+  parseWorker?.terminate()
+  parseWorker = undefined
 }
 </script>

@@ -8,7 +8,7 @@ Use **Overview** to understand the visible topology and focus on the groups rele
 
 ## Read the counts
 
-The header reports rendered nodes and links. The cards summarize AS, IX, Networks, Routers, and Hosts. The legend below explains how node types are drawn. Counts depend on the loaded experiment and the applied display filters.
+The header reports rendered nodes and links, followed by counts for the currently displayed IX, router, network, and host nodes. These live counts respond to display filters and Node visibility settings. The separate statistic cards summarize the original loaded topology and remain unchanged by those visibility settings. The legend below explains how node types are drawn.
 
 ## Focus on an autonomous system
 
@@ -26,6 +26,8 @@ The header reports rendered nodes and links. The cards summarize AS, IX, Network
 4. Use **Clear topology filters** to return to the unfiltered topology.
 
 Selecting an AS or IX changes what the map displays; it does not stop other nodes or change routing. If a node remains hidden after clearing filters, check its visibility in [Settings](search-display.md).
+
+In Settings, **Node visibility** controls node categories. Unchecking **Network** hides all network nodes and all topology links; recheck it to show them again. Network visibility is unavailable while Router is turned off.
 
 Use topology filters to choose **which nodes** to show. Use a [capture filter](traffic-replay.md) to choose **which packets** to observe.
 

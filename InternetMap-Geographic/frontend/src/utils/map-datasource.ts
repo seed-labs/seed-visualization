@@ -93,11 +93,13 @@ export class DataSource {
     private async _load<ResultType>(
         method: 'GET' | 'POST' | 'PUT' | 'DELETE',
         url: string,
-        body?: any
+        body?: any,
+        params?: Record<string, string>
     ): Promise<ApiRespond<ResultType>> {
         const config: AxiosRequestConfig = {
             method,
             url,
+            params,
             ...(method === 'POST' || method === 'PUT'
                 ? {
                     headers: {'Content-Type': 'application/json;charset=UTF-8'},
@@ -272,7 +274,7 @@ export class DataSource {
      * @returns list of peers.
      */
     async getBgpPeers(node: string): Promise<BgpPeer[]> {
-        return (await this._load<BgpPeer[]>('GET', `/container/${node}/bgp`)).result;
+        return (await this._load<BgpPeer[]>('GET', '/container/bgp', undefined, {id: node})).result;
     }
 
     /**
@@ -283,7 +285,7 @@ export class DataSource {
      * @param up protocol state, true = up, false = down.
      */
     async setBgpPeers(node: string, peer: string, up: boolean) {
-        await this._load('POST', `/container/${node}/bgp/${peer}`, JSON.stringify({status: up}));
+        await this._load('POST', '/container/bgp', JSON.stringify({status: up}), {id: node, peer});
     }
 
     /**
@@ -293,7 +295,7 @@ export class DataSource {
      * @returns true if up, false if down.
      */
     async getNetworkStatus(node: string): Promise<boolean> {
-        return (await this._load<boolean>('GET', `/container/${node}/net`)).result;
+        return (await this._load<boolean>('GET', '/container/net', undefined, {id: node})).result;
     }
 
     /**
@@ -303,7 +305,7 @@ export class DataSource {
      * @param up true if up, false if down.
      */
     async setNetworkStatus(node: string, up: boolean) {
-        await this._load('POST', `/container/${node}/net`, JSON.stringify({status: up}));
+        await this._load('POST', '/container/net', JSON.stringify({status: up}), {id: node});
     }
 
     /**

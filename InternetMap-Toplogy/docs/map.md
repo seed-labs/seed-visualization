@@ -53,6 +53,12 @@ Unchecked: Diagram does not maintain position after dragging
 
 ![drag_fixed.png](assets/drag_fixed.png)
 
+#### topology explorer
+
+The `Topology Explorer` switch is off by default. Turn it on to open a draggable, closable panel listing all IXs and Transit ASs in the loaded topology. Items currently visible in the map are blue and clickable; other items remain black. Closing the panel also turns the switch off and clears any highlighting. Click an IX to thicken its border. Click an AS to thicken the borders of its router nodes and their directly connected network nodes.
+
+The Settings panel is also draggable. Both panels are non-modal, so you can move them independently and continue using the map and other controls while they are open.
+
 ### replay
 
 To better document and display packet transmission on the map interface, the `Replay` function is provided.  This feature recreates recorded packet transmission processes at specified display rates and supports fast-forward and rewind functionality.

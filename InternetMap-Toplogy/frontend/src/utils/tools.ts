@@ -399,21 +399,21 @@ export function genVisData(composeData: ComposeData, projectName = "demo_output"
 
 export function dealTransitWeight(dataList: Vertex[]) {
     const groupCount: { [key: string]: number } = {};
-    const dotItems: Vertex[] = [];
-    const regex = /^r\d+$/;
+    const routerItems: Vertex[] = [];
     dataList.forEach(item => {
-        if (item.shape === 'dot' && regex.test(item.object.meta.emulatorInfo.name)) {
-            dotItems.push(item);
+        const info = item.object.meta.emulatorInfo;
+        if (item.shape === 'dot' && 'nets' in info && ['Router', 'BorderRouter'].includes(info.role) && info.nets?.[0]?.name !== 'net0') {
+            routerItems.push(item);
             groupCount[item.group as string] = (groupCount[item.group as string] || 0) + 1;
         }
     });
 
-    return dotItems
+    return routerItems
         .map(item => ({...item, weight: groupCount[item.group as string]}))
         .sort((a, b) => {
             if (b.weight !== a.weight) {
                 return b.weight! - a.weight!;
             }
-            return a.group!.localeCompare(b.group as string);
+            return (a.group ?? '').localeCompare(b.group ?? '');
         });
 }

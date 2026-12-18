@@ -12,6 +12,7 @@ import { usePacketReplayGraph } from '@/view/map/shared/composables/usePacketRep
 import { usePacketReplayPlayback } from '@/view/map/shared/composables/usePacketReplayPlayback'
 import { usePacketReplayState } from '@/view/map/shared/composables/usePacketReplayState'
 import type { EmulatorNetwork, EmulatorNode, VisData } from '@/utils/types'
+import type { EmulatorRuntimeKind } from '@/api/map'
 import {
   remapEmulatorTopologyPacketReplayEvent,
   type EmulatorTopologyPcapPacket,
@@ -69,6 +70,12 @@ const props = withDefaults(defineProps<{
 
 const isLive = computed(() => props.topologySource.kind === 'live' && props.trafficSource.kind === 'live')
 const mapData = ref<VisData>()
+const runtimeKind = ref<EmulatorRuntimeKind>()
+const topologyTitle = computed(() => {
+  if (!runtimeKind.value) return props.title
+  const runtimeLabel = runtimeKind.value === 'docker' ? 'Docker' : 'K8S'
+  return `${props.title} · ${runtimeLabel}`
+})
 
 const topologyLoaded = ref(false)
 const recordedPacketCount = ref(0)
@@ -121,6 +128,8 @@ const liveFlowPath = ref<string[]>([])
 const liveFlowSegments = ref<string[][]>([])
 const liveFlowPathSteps = ref<PacketFlowPathStep[]>([])
 const globeRef = ref<InstanceType<typeof Map3DGlobe>>()
+const clarityLines = ref(true)
+const geographicRouting = ref(true)
 const topologyLoadError = ref('')
 let consoleWindowManager: WindowManager | undefined
 let packetReplayPreparationGeneration = 0
@@ -170,6 +179,8 @@ const {
   containers,
   networks,
   loadingVisible,
+  loadingMessage,
+  collapseTwoLinkNetworks,
   waitingForGraphRender,
   orientToInitialNode,
   nodeScale,
@@ -331,7 +342,8 @@ async function handlePacketReplayFileChange(event: Event) {
   }
 }
 
-async function setTopologyData(value: { nodes: EmulatorNode[]; nets: EmulatorNetwork[] }) {
+async function setTopologyData(value: { nodes: EmulatorNode[]; nets: EmulatorNetwork[]; runtimeKind?: EmulatorRuntimeKind }) {
+  if (value.runtimeKind) runtimeKind.value = value.runtimeKind
   topologyLoaded.value = true
   await setTopologyGraphData(value)
 }
@@ -1562,6 +1574,8 @@ onMounted(async () => {
       :show-router-labels="showNodeLabels"
       :show-node-labels="showNodeLabels"
       :expanded-router-parent-ids="expandedParentIds"
+      :clarity-lines="clarityLines"
+      :geographic-routing="geographicRouting"
       :orient-to-graph="orientToInitialNode"
       :scene-mode="props.sceneMode"
       @rendered="onGlobeRendered"
@@ -1585,9 +1599,12 @@ onMounted(async () => {
       v-model:selected-ix-name-values="selectedIxNameValues"
       v-model:keyword="keyword"
       v-model:visible-types="visibleTypes"
+      v-model:collapse-two-link-networks="collapseTwoLinkNetworks"
       v-model:node-scale="nodeScale"
       v-model:show-node-labels="showNodeLabels"
       v-model:show-hover-details="showHoverDetails"
+      v-model:clarity-lines="clarityLines"
+      v-model:geographic-routing="geographicRouting"
       v-model:show-as-details="showAsDetails"
       v-model:traffic-filter-input="trafficFilterInput"
       v-model:traffic-playback-timing-mode="packetReplayTimingMode"
@@ -1597,7 +1614,7 @@ onMounted(async () => {
       v-model:traffic-show-only-packet-links="showOnlyPacketLinks"
       v-model:traffic-flow-animation-enabled="flowAnimationEnabled"
       v-model:traffic-seek-position="packetReplayProgress"
-      :title="props.title"
+      :title="topologyTitle"
       :bottom-offset="isLive ? '58px' : '24px'"
       :stats="stats"
       :as-summaries="asSummaries"
@@ -1647,7 +1664,7 @@ onMounted(async () => {
         <p v-if="topologyLoadError" class="emulator-topology-3d-error">{{ topologyLoadError }}</p>
       </template>
     </EmulatorTopologyDock>
-    <LoadingOverlay :visible="loadingVisible" />
+    <LoadingOverlay :visible="loadingVisible" :message="loadingMessage" />
     <div v-if="isLive" id="globe-console-area" class="console-area"></div>
     <div v-if="isLive" id="globe-console-taskbar" class="taskbar hide"></div>
   </main>

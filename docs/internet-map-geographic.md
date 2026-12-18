@@ -227,8 +227,8 @@ flowchart TB
   subgraph HttpData["HTTP data loading"]
     Containers["<code>reqGetContainersList()</code><br/>api/map.ts -> /container"]
     Networks["<code>reqGetNetworksList()</code><br/>api/map.ts -> /network"]
-    BgpApi["<code>reqGetBgpPeers()</code><br/><code>reqSetBgpPeer()</code><br/>api/map.ts -> /container/:id/bgp"]
-    NetApi["<code>reqGetNetworkStatus()</code><br/><code>reqSetNetworkStatus()</code><br/>api/map.ts -> /container/:id/net"]
+    BgpApi["<code>reqGetBgpPeers()</code><br/><code>reqSetBgpPeer()</code><br/>api/map.ts -> /container/bgp?id=...&peer=..."]
+    NetApi["<code>reqGetNetworkStatus()</code><br/><code>reqSetNetworkStatus()</code><br/>api/map.ts -> /container/net?id=..."]
     FilterGet["<code>fetchTrafficObserverFilter()</code><br/>trafficObserverService.ts -> GET /filter"]
   end
 
@@ -291,7 +291,7 @@ flowchart LR
     RuntimeApi["api/map.ts<br/><code>reqGetBgpPeers()</code><br/><code>reqSetBgpPeer()</code><br/><code>reqGetNetworkStatus()</code><br/><code>reqSetNetworkStatus()</code>"]
     Request["utils/request.ts<br/>Axios wrapper"]
     EmulatorApi["emulator-service<br/><code>/container</code><br/><code>/network</code>"]
-    RuntimeEndpoints["emulator-service<br/><code>/container/:id/bgp</code><br/><code>/container/:id/bgp/:peer</code><br/><code>/container/:id/net</code>"]
+    RuntimeEndpoints["emulator-service<br/><code>/container/bgp?id=...</code><br/><code>/container/bgp?id=...&peer=...</code><br/><code>/container/net?id=...</code>"]
   end
 
   subgraph TrafficFlow["Traffic observer flow"]
@@ -430,9 +430,9 @@ Live capture state guards:
 | --- | --- | --- | --- |
 | `liveEmulatorTopology3D.vue` | `api/map.ts` -> `utils/request.ts` | `emulator-service /container` | Load live emulator containers. |
 | `liveEmulatorTopology3D.vue` | `api/map.ts` -> `utils/request.ts` | `emulator-service /network` | Load live emulator networks. |
-| `TopologyNodeHoverCard.vue` | `api/map.ts` -> `utils/request.ts` | `emulator-service /container/:id/bgp` | Load live router BGP sessions. |
-| `TopologyNodeHoverCard.vue` | `api/map.ts` -> `utils/request.ts` | `emulator-service /container/:id/bgp/:peer` | Enable or disable one BGP peer. |
-| `TopologyNodeHoverCard.vue` | `api/map.ts` -> `utils/request.ts` | `emulator-service /container/:id/net` | Read or update container network connectivity. |
+| `TopologyNodeHoverCard.vue` | `api/map.ts` -> `utils/request.ts` | `emulator-service /container/bgp?id=...` | Load live router BGP sessions. |
+| `TopologyNodeHoverCard.vue` | `api/map.ts` -> `utils/request.ts` | `emulator-service /container/bgp?id=...&peer=...` | Enable or disable one BGP peer. |
+| `TopologyNodeHoverCard.vue` | `api/map.ts` -> `utils/request.ts` | `emulator-service /container/net?id=...` | Read or update container network connectivity. |
 | `TopologyNodeHoverCard.vue` | `utils/window-manager.ts` | iframe `/console#<container-id>` inside current page | Launch container console in the globe page, consistent with `InternetMap-Toplogy`. |
 | `liveEmulatorTopology3D.vue` | live traffic observer service | `traffic-observer-service GET /filter` | Load current capture filter. |
 | `liveEmulatorTopology3D.vue` | live traffic observer service | `traffic-observer-service PUT /filter` | Start, update, or stop live capture. |

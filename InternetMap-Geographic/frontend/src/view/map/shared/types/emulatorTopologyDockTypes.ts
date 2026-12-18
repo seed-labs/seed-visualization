@@ -10,6 +10,12 @@ export type EmulatorTopologyCommonStats = {
   hosts: number
   renderedNodes: number
   renderedLinks: number
+  renderedNodeCounts?: {
+    ix: number
+    routers: number
+    networks: number
+    hosts: number
+  }
 }
 
 export type EmulatorTopologyAsSummary = {

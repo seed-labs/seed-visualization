@@ -1,6 +1,7 @@
 import { Duplex, Readable } from 'stream';
+import { SeedEmulatorNode } from '../utils/seedemu-meta';
 
-export type RuntimeKind = 'docker' | 'kubernetes';
+export type RuntimeKind = 'docker' | 'kubernetes' | 'k8s';
 
 export interface RuntimeLabels {
     [key: string]: string | undefined;
@@ -22,8 +23,15 @@ export interface RuntimeNetwork {
     raw?: any;
 }
 
+/** Runtime-independent parts of a node ID. */
+export interface RuntimeNodeIdentity {
+    namespace?: string;
+    name: string;
+}
+
 export interface RuntimeSession {
     nodeId: string;
+    identity?: string;
     stream: Duplex;
     resize?: (size: { h: number, w: number }) => Promise<void>;
 }
@@ -42,9 +50,13 @@ export interface RuntimeExecOptions {
 export interface RuntimeClient {
     kind: RuntimeKind;
 
+    formatNodeId(identity: RuntimeNodeIdentity): string;
+    parseNodeId(nodeId: string): RuntimeNodeIdentity;
     listNodes(): Promise<RuntimeNode[]>;
+    parseNodeMeta(node: RuntimeNode): SeedEmulatorNode;
     listNetworks(): Promise<RuntimeNetwork[]>;
     resolveNodeId(idOrPrefix: string): Promise<string>;
+    getSessionIdentity(nodeId: string): Promise<string>;
     exec(nodeId: string, cmd: string[], options?: RuntimeExecOptions): Promise<RuntimeExecResult>;
     openSession(nodeId: string, cmd: string[], options?: RuntimeExecOptions): Promise<RuntimeSession>;
     copyToNode(source: Readable, nodeId: string, targetPath: string): Promise<void>;

@@ -65,11 +65,16 @@ export class MapUi extends BaseMapUi {
     }
 
     onTransitNumChange(currentValue: number) {
-        const {vertices, edges} = this._datasource.visDataSet(currentValue)
+        const selected = this._transits.value.slice(0, Math.max(0, currentValue)).map(item => item.asn)
+        this._transitsCheckedList.value = selected
+        this._transitNumber.value = selected.length
+        const {vertices, edges} = this._datasource.visDataSetByAsn(selected)
         this._updateTransitMap(vertices, edges)
     }
 
     onTransitsCheckedChange(currentValue: number[]) {
+        this._transitsCheckedList.value = [...currentValue]
+        this._transitNumber.value = currentValue.length
         const {vertices, edges} = this._datasource.visDataSetByAsn(currentValue)
         this._updateTransitMap(vertices, edges)
     }

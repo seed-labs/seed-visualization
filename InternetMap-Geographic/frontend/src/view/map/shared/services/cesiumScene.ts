@@ -1,4 +1,4 @@
-﻿import {
+import {
   BillboardCollection,
   Cartesian2,
   Cartesian3,
@@ -15,6 +15,7 @@
   PointPrimitiveCollection,
   PolylineCollection,
   SceneMode,
+  SceneTransforms,
   ScreenSpaceEventType,
   UrlTemplateImageryProvider,
   VerticalOrigin,
@@ -25,6 +26,12 @@ import type { GlobeGraph, GlobeNode, GlobeTopologyType } from './globeGraph'
 import { canReuseGraphGeometry } from './graphRenderCache'
 import { BatchedPolylines } from './batchedPolylines'
 import { GroupedScenePrimitives } from './groupedScenePrimitives'
+import {
+  getGeographicDistanceDegrees,
+  getGeographicRoute,
+  getGreatCircleRoute,
+  initializeGeographicRouting,
+} from './geographicRouting'
 
 Ion.defaultAccessToken = ''
 
@@ -44,11 +51,13 @@ const HIGHLIGHT_COLOR = Color.fromCssColorString('#c08cff')
 const HIGHLIGHT_OUTLINE_COLOR = Color.fromCssColorString('#f0ddff')
 const SEARCH_HIGHLIGHT_COLOR = Color.fromCssColorString('#28f7ff')
 const SEARCH_HIGHLIGHT_OUTLINE_COLOR = Color.fromCssColorString('#fff06a')
-const LINE_COLOR = Color.fromCssColorString('#3bb8ff').withAlpha(0.48)
+const LINE_COLOR = Color.fromCssColorString('#42aaff').withAlpha(0.64)
 const HIGHLIGHT_LINE_COLOR = Color.fromCssColorString('#a56bff').withAlpha(0.86)
 const SURFACE_CURVE_LINE_COLOR = Color.fromCssColorString('#ff4a2a').withAlpha(0.88)
 const INTERNAL_ROUTER_LINE_COLOR = Color.fromCssColorString('#38d996').withAlpha(0.72)
-const GRID_COLOR = Color.fromCssColorString('#6ee7ff').withAlpha(0.16)
+const ROUTED_LOCAL_LINE_COLOR = Color.fromCssColorString('#287eaa')
+const ROUTED_REMOTE_LINE_COLOR = Color.fromCssColorString('#4a9bc4')
+const ROUTED_2D_LINE_COLOR = Color.fromCssColorString('#347fa5')
 const STAR_IMAGE_SIZE = 128
 const LINK_SPREAD_MULTIPLIER = 1.35
 const SAME_PARENT_CURVE_HEIGHT = 230_000
@@ -66,11 +75,10 @@ const HUGE_GRAPH_LABEL_LIMIT = 650
 const LABEL_LIMIT_THRESHOLD_2D = 500
 const LARGE_GRAPH_LABEL_LIMIT_2D = 360
 const HUGE_GRAPH_LABEL_LIMIT_2D = 220
-const LINK_CURVE_SEGMENTS_2D = 14
-const LARGE_GRAPH_LINK_CURVE_SEGMENTS = 12
-const LARGE_GRAPH_LINK_CURVE_SEGMENTS_2D = 6
 const HOVER_PICK_THROTTLE_MS = 100
-const INTERACTION_GRAPH_THRESHOLD = 4000
+const LARGE_GRAPH_LAYOUT_THRESHOLD = 4000
+const LARGE_GRAPH_RENDER_THRESHOLD = 2500
+const BLOOM_GRAPH_THRESHOLD = 4000
 const HOVER_PICK_MIN_MOVE_PX = 4
 const MAX_PACKET_HOP_TRACKS = 1500
 // Pull screen-space node markers slightly toward the camera. This keeps dense
@@ -85,6 +93,82 @@ type GeoPoint = {
 type RenderSegment = {
   from: GeoPoint
   to: GeoPoint
+}
+
+type RoutedPoint = GeoPoint & { height: number }
+
+type RoutedSegment = {
+  fromKey: string
+  toKey: string
+  from: RoutedPoint
+  to: RoutedPoint
+}
+
+type RoutedLineGroup = {
+  visibilityGroup: string
+  remote: boolean
+  segments: RoutedSegment[]
+  seen: Set<string>
+}
+
+function getRoutedPointKey(point: GeoPoint) {
+  const longitude = ((point.lon + 540) % 360) - 180
+  return `${point.lat.toFixed(3)},${longitude.toFixed(3)}`
+}
+
+function buildRoutedLineChains(segments: RoutedSegment[]) {
+  const adjacency = new Map<string, number[]>()
+  const points = new Map<string, RoutedPoint>()
+  segments.forEach((segment, index) => {
+    points.set(segment.fromKey, segment.from)
+    points.set(segment.toKey, segment.to)
+    const fromEdges = adjacency.get(segment.fromKey) ?? []
+    fromEdges.push(index)
+    adjacency.set(segment.fromKey, fromEdges)
+    const toEdges = adjacency.get(segment.toKey) ?? []
+    toEdges.push(index)
+    adjacency.set(segment.toKey, toEdges)
+  })
+
+  const visited = new Uint8Array(segments.length)
+  const chains: RoutedPoint[][] = []
+  const walk = (startKey: string, firstEdge: number) => {
+    const chain: RoutedPoint[] = []
+    const firstPoint = points.get(startKey)
+    if (!firstPoint) return
+    chain.push(firstPoint)
+    let key = startKey
+    let edgeIndex: number | undefined = firstEdge
+    let guard = 0
+
+    while (edgeIndex !== undefined && !visited[edgeIndex] && guard++ <= segments.length) {
+      visited[edgeIndex] = 1
+      const segment: RoutedSegment = segments[edgeIndex]!
+      const nextKey: string = segment.fromKey === key ? segment.toKey : segment.fromKey
+      const nextPoint = points.get(nextKey)
+      if (!nextPoint) break
+      chain.push(nextPoint)
+      const nextEdges: number[] = adjacency.get(nextKey) ?? []
+      if (nextEdges.length !== 2) break
+      const nextEdge: number | undefined = nextEdges.find((index: number) => !visited[index])
+      if (nextEdge === undefined) break
+      key = nextKey
+      edgeIndex = nextEdge
+    }
+
+    if (chain.length > 1) chains.push(chain)
+  }
+
+  for (const [key, edgeIndices] of adjacency) {
+    if (edgeIndices.length === 2) continue
+    edgeIndices.forEach((edgeIndex) => {
+      if (!visited[edgeIndex]) walk(key, edgeIndex)
+    })
+  }
+  segments.forEach((segment, index) => {
+    if (!visited[index]) walk(segment.fromKey, index)
+  })
+  return chains
 }
 
 type PacketHopTrack = {
@@ -126,6 +210,8 @@ export type Map3DRenderOptions = {
   showNodeLabels?: boolean
   expandedRouterParentIds?: string[]
   visibleTypes?: Partial<Record<'ix' | 'network' | 'router' | 'host', boolean>>
+  clarityLines?: boolean
+  geographicRouting?: boolean
 }
 
 function isTopologyNodeVisible(node: GlobeNode, options: Map3DRenderOptions) {
@@ -140,42 +226,6 @@ const TOPOLOGY_TYPES: GlobeTopologyType[] = ['ix', 'network', 'router', 'host']
 
 function createColorMaterial(color: Color) {
   return Material.fromType('Color', { color })
-}
-
-function createMeridianPositions(longitude: number) {
-  const degrees: number[] = []
-  for (let latitude = -90; latitude <= 90; latitude += 2) {
-    degrees.push(longitude, latitude)
-  }
-
-  return Cartesian3.fromDegreesArray(degrees)
-}
-
-function createParallelPositions(latitude: number) {
-  const degrees: number[] = []
-  for (let longitude = -180; longitude <= 180; longitude += 2) {
-    degrees.push(longitude, latitude)
-  }
-
-  return Cartesian3.fromDegreesArray(degrees)
-}
-
-function addReferenceGrid(gridLines: PolylineCollection) {
-  for (let longitude = -180; longitude <= 180; longitude += 15) {
-    gridLines.add({
-      positions: createMeridianPositions(longitude),
-      width: longitude % 45 === 0 ? 0.8 : 0.45,
-      material: createColorMaterial(GRID_COLOR),
-    })
-  }
-
-  for (let latitude = -75; latitude <= 75; latitude += 15) {
-    gridLines.add({
-      positions: createParallelPositions(latitude),
-      width: latitude % 45 === 0 ? 0.8 : 0.45,
-      material: createColorMaterial(GRID_COLOR),
-    })
-  }
 }
 
 function getNodeColor(node: GlobeNode) {
@@ -591,7 +641,7 @@ function getAvoidedRenderGeos(renderNodes: GlobeNode[], nodeById: Map<string, Gl
   const renderGeos = new Map<string, GeoPoint>()
   const placedSegments: RenderSegment[] = []
   const placedPoints: GeoPoint[] = []
-  const largeGraph = renderNodes.length >= INTERACTION_GRAPH_THRESHOLD
+  const largeGraph = renderNodes.length >= LARGE_GRAPH_LAYOUT_THRESHOLD
 
   renderNodes.forEach((node) => {
     if (!node.parentId) {
@@ -766,7 +816,7 @@ function selectRenderableLabelIds(nodes: GlobeNode[], showRouterLabels: boolean,
 
   const limit = is2DMode
     ? nodes.length >= 4000 ? HUGE_GRAPH_LABEL_LIMIT_2D : LARGE_GRAPH_LABEL_LIMIT_2D
-    : nodes.length >= 4000 ? HUGE_GRAPH_LABEL_LIMIT : LARGE_GRAPH_LABEL_LIMIT
+    : nodes.length >= LARGE_GRAPH_RENDER_THRESHOLD ? HUGE_GRAPH_LABEL_LIMIT : LARGE_GRAPH_LABEL_LIMIT
   const selected = new Set<string>()
   const sorted = [...candidates].sort((left, right) => getLabelPriority(left) - getLabelPriority(right))
 
@@ -803,10 +853,12 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
     }),
   )
 
+  // Restore the brighter tile grading used by the previous globe and map view.
   baseLayer.brightness = 0.9
   baseLayer.contrast = 1.08
   baseLayer.saturation = 1.08
   baseLayer.gamma = 0.92
+  baseLayer.alpha = 1
 
   const viewer = new Viewer(container, {
     animation: false,
@@ -827,6 +879,21 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
     timeline: false,
   })
 
+  const twoDNodeCanvas = is2DMode ? document.createElement('canvas') : undefined
+  const twoDNodeContext = twoDNodeCanvas?.getContext('2d')
+  if (twoDNodeCanvas) {
+    twoDNodeCanvas.className = 'map-2d-topology-node-canvas'
+    Object.assign(twoDNodeCanvas.style, {
+      position: 'absolute',
+      inset: '0',
+      width: '100%',
+      height: '100%',
+      zIndex: '2',
+      pointerEvents: 'none',
+    })
+    container.appendChild(twoDNodeCanvas)
+  }
+
   viewer.scene.globe.depthTestAgainstTerrain = false
   viewer.scene.globe.enableLighting = false
   viewer.scene.globe.baseColor = Color.fromCssColorString('#0a2140')
@@ -839,15 +906,14 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
     viewer.scene.globe.atmosphereSaturationShift = -0.15
     viewer.scene.globe.atmosphereBrightnessShift = -0.34
   }
-
   if (viewer.scene.skyAtmosphere) {
     viewer.scene.skyAtmosphere.show = !is2DMode
     viewer.scene.skyAtmosphere.hueShift = 0
     viewer.scene.skyAtmosphere.saturationShift = -0.35
     viewer.scene.skyAtmosphere.brightnessShift = -0.42
   }
-
-  viewer.scene.postProcessStages.bloom.enabled = !is2DMode
+  viewer.scene.fog.enabled = false
+  viewer.scene.postProcessStages.bloom.enabled = false
   viewer.scene.postProcessStages.bloom.uniforms.glowOnly = false
   viewer.scene.postProcessStages.bloom.uniforms.contrast = 120
   viewer.scene.postProcessStages.bloom.uniforms.brightness = -0.25
@@ -855,10 +921,12 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
   viewer.scene.postProcessStages.bloom.uniforms.sigma = 2.2
   viewer.scene.postProcessStages.bloom.uniforms.stepSize = 1
 
-  const gridLines = viewer.scene.primitives.add(new PolylineCollection())
-  addReferenceGrid(gridLines)
+  // Match the HTML renderer's antialiasing without the previous 4x MSAA cost.
+  viewer.resolutionScale = 1
+  viewer.scene.msaaSamples = 2
 
   const lines = viewer.scene.primitives.add(new BatchedPolylines())
+  const highlightLines = viewer.scene.primitives.add(new BatchedPolylines())
   const packetHopLines = viewer.scene.primitives.add(new PolylineCollection())
   const packetHopPoints = viewer.scene.primitives.add(new PointPrimitiveCollection())
   const points = viewer.scene.primitives.add(new GroupedScenePrimitives(() => new PointPrimitiveCollection()))
@@ -884,12 +952,18 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
   const flashTimerIds = new Map<string, number>()
   let previousGraph: GlobeGraph | undefined
   let previousOptions = ''
+  let latestGraph: GlobeGraph | undefined
+  let latestRenderOptions: Map3DRenderOptions = {}
+  let currentVisibleTypes: Map3DRenderOptions['visibleTypes'] = {}
+  let sceneDestroyed = false
   const nodePrimitives = new Map<string, { primitive: any; billboard: boolean }>()
   const edgePrimitives: any[] = []
+  const edgeRoutePositions: Cartesian3[][] = []
+  const twoDNodeEntries: Array<{ node: GlobeNode; position: Cartesian3; showLabel: boolean }> = []
+  const projectedTwoDNodes: Array<{ node: GlobeNode; x: number; y: number; radius: number }> = []
   let hoveredStarId: string | undefined
   let cameraInteracting = false
   let cameraInteractionStartedAtMs = 0
-  let bloomEnabledBeforeInteraction = viewer.scene.postProcessStages.bloom.enabled
   let hoverPickTimerId: number | undefined
   let pendingHoverPosition: Cartesian2 | undefined
   let lastHoverPickAtMs = 0
@@ -898,26 +972,116 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
   let nodeClickHandler: ((node: GlobeNode) => void) | undefined
   let nodeHoverHandler: ((node: GlobeNode | undefined, position: { x: number; y: number }) => void) | undefined
 
+  function draw2DNodes() {
+    if (!is2DMode || !twoDNodeCanvas || !twoDNodeContext || sceneDestroyed || viewer.isDestroyed()) return
+    const width = container.clientWidth
+    const height = container.clientHeight
+    if (width <= 0 || height <= 0) return
+    const pixelRatio = Math.max(1, window.devicePixelRatio || 1)
+    const backingWidth = Math.round(width * pixelRatio)
+    const backingHeight = Math.round(height * pixelRatio)
+    if (twoDNodeCanvas.width !== backingWidth || twoDNodeCanvas.height !== backingHeight) {
+      twoDNodeCanvas.width = backingWidth
+      twoDNodeCanvas.height = backingHeight
+    }
+
+    const context = twoDNodeContext
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+    context.clearRect(0, 0, width, height)
+    projectedTwoDNodes.length = 0
+
+    for (const entry of twoDNodeEntries) {
+      const { node } = entry
+      if (!isTopologyNodeVisible(node, { visibleTypes: currentVisibleTypes })) continue
+      const screen = SceneTransforms.worldToWindowCoordinates(viewer.scene, entry.position)
+      if (!screen || !Number.isFinite(screen.x) || !Number.isFinite(screen.y)) continue
+      const hovered = node.id === hoveredStarId
+      const size = getNodeSize(node) * lastPointScale * (hovered ? 1.42 : 1)
+      const radius = Math.max(size / 2, 2)
+      if (screen.x < -radius - 4 || screen.x > width + radius + 4 || screen.y < -radius - 4 || screen.y > height + radius + 4) continue
+
+      if (node.searchHighlighted) {
+        context.beginPath()
+        context.arc(screen.x, screen.y, radius + 5, 0, Math.PI * 2)
+        context.fillStyle = 'rgba(40, 247, 255, 0.2)'
+        context.fill()
+        context.strokeStyle = '#fff06a'
+        context.lineWidth = 1.5
+        context.stroke()
+      }
+
+      context.beginPath()
+      if (node.kind === 'star') {
+        for (let index = 0; index < 10; index += 1) {
+          const angle = -Math.PI / 2 + (index * Math.PI) / 5
+          const pointRadius = index % 2 === 0 ? radius : radius * 0.46
+          const x = screen.x + Math.cos(angle) * pointRadius
+          const y = screen.y + Math.sin(angle) * pointRadius
+          if (index === 0) context.moveTo(x, y)
+          else context.lineTo(x, y)
+        }
+        context.closePath()
+      } else if (node.kind === 'diamond' || node.kind === 'hexagon') {
+        const sides = node.kind === 'diamond' ? 4 : 6
+        const rotation = node.kind === 'diamond' ? Math.PI / 4 : -Math.PI / 2
+        for (let index = 0; index < sides; index += 1) {
+          const angle = rotation + (index * Math.PI * 2) / sides
+          const x = screen.x + Math.cos(angle) * radius
+          const y = screen.y + Math.sin(angle) * radius
+          if (index === 0) context.moveTo(x, y)
+          else context.lineTo(x, y)
+        }
+        context.closePath()
+      } else {
+        context.arc(screen.x, screen.y, radius, 0, Math.PI * 2)
+      }
+      context.fillStyle = getNodeFillColor(node).toCssColorString()
+      context.fill()
+      context.strokeStyle = getNodeOutlineColor(node).toCssColorString()
+      context.lineWidth = Math.max(0.8, getNodeOutlineWidth(node, lastPointScale) * 0.65)
+      context.stroke()
+
+      if (entry.showLabel) {
+        const offset = getLabelOffset(node, lastPointScale)
+        context.font = getLabelFont(node, lastPointScale)
+        context.textBaseline = 'bottom'
+        context.lineJoin = 'round'
+        context.lineWidth = 2.5
+        context.strokeStyle = '#000000'
+        context.strokeText(node.label, screen.x + offset.x + 4, screen.y + offset.y)
+        context.fillStyle = getNodeColor(node).toCssColorString()
+        context.fillText(node.label, screen.x + offset.x + 4, screen.y + offset.y)
+      }
+
+      projectedTwoDNodes.push({ node, x: screen.x, y: screen.y, radius: Math.max(9, radius + 3) })
+    }
+  }
+
+  const removeTwoDPostRenderListener = is2DMode
+    ? viewer.scene.postRender.addEventListener(draw2DNodes)
+    : undefined
+
   function beginInteractionMode() {
-    if (cameraInteracting) return
+    if (sceneDestroyed || viewer.isDestroyed() || cameraInteracting) return
     cameraInteracting = true
     cameraInteractionStartedAtMs = performance.now()
-    labels.show = false
-    bloomEnabledBeforeInteraction = viewer.scene.postProcessStages.bloom.enabled
     viewer.scene.postProcessStages.bloom.enabled = false
+
     setHoveredStar(undefined)
     nodeHoverHandler?.(undefined, { x: 0, y: 0 })
     viewer.scene.requestRender()
   }
 
   function endInteractionMode() {
-    if (!cameraInteracting) return
+    if (sceneDestroyed || viewer.isDestroyed() || !cameraInteracting) return
     const pausedMs = Math.max(0, performance.now() - cameraInteractionStartedAtMs)
     cameraInteracting = false
     cameraInteractionStartedAtMs = 0
-    labels.show = true
     lastHoverPickPosition = undefined
-    viewer.scene.postProcessStages.bloom.enabled = bloomEnabledBeforeInteraction
+    const graph = latestGraph
+    viewer.scene.postProcessStages.bloom.enabled = Boolean(
+      !is2DMode && graph && graph.nodes.length + graph.edges.length < BLOOM_GRAPH_THRESHOLD,
+    )
     packetHopTracks.forEach((track) => {
       track.startedAtMs += pausedMs
     })
@@ -953,34 +1117,38 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
     return billboard ? billboards.add(attributes, group, visible) : points.add(attributes, group, visible)
   }
 
-  function setTopologyVisibility(visibleTypes: Map3DRenderOptions['visibleTypes'] = {}) {
+  function setTopologyVisibility(visibleTypes: Map3DRenderOptions['visibleTypes'] = currentVisibleTypes) {
+    if (sceneDestroyed || viewer.isDestroyed()) return
+    const visibility = visibleTypes ?? {}
+    currentVisibleTypes = visibility
     countE2eMetric('visibilityUpdates')
     for (const left of TOPOLOGY_TYPES) {
-      const visible = visibleTypes[left] !== false
+      const visible = visibility[left] !== false
       points.setGroupShow(left, visible)
       billboards.setGroupShow(left, visible)
       labels.setGroupShow(left, visible)
       searchHighlightPoints.setGroupShow(left, visible)
       for (const right of TOPOLOGY_TYPES) {
         const group = [left, right].sort().join(':')
-        lines.setGroupShow(group, visible && visibleTypes[right] !== false)
+        lines.setGroupShow(group, visible && visibility[right] !== false)
+        highlightLines.setGroupShow(group, visible && visibility[right] !== false)
       }
     }
     viewer.scene.requestRender()
   }
 
   function renderGraph(graph: GlobeGraph, options: Map3DRenderOptions = {}) {
+    if (sceneDestroyed || viewer.isDestroyed()) return
+    latestGraph = graph
+    latestRenderOptions = options
     countE2eMetric('graphUpdates')
     // Visibility is a presentation-only option and must not invalidate cached
     // positions, curves, or GPU geometry.
     const { visibleTypes: _visibleTypes, ...geometryOptions } = options
     const optionsKey = JSON.stringify(geometryOptions)
-    const largeGraph = graph.nodes.length >= INTERACTION_GRAPH_THRESHOLD || graph.edges.length >= INTERACTION_GRAPH_THRESHOLD
-    // Keep symbols and lines sharp regardless of topology size.
-    viewer.resolutionScale = 1
-    viewer.scene.msaaSamples = 4
-    bloomEnabledBeforeInteraction = !is2DMode && !largeGraph
-    viewer.scene.postProcessStages.bloom.enabled = !cameraInteracting && bloomEnabledBeforeInteraction
+    viewer.scene.postProcessStages.bloom.enabled = Boolean(
+      !is2DMode && !cameraInteracting && graph.nodes.length + graph.edges.length < BLOOM_GRAPH_THRESHOLD,
+    )
     const expandedRouterParentIds = new Set(options.expandedRouterParentIds ?? [])
     const reuse = previousGraph !== undefined && previousOptions === optionsKey && canReuseGraphGeometry(previousGraph, graph)
       && graph.nodes.every((node, index) => shouldRenderRouterNode(node, expandedRouterParentIds)
@@ -997,6 +1165,9 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
       labels.removeAll()
       countE2eMetric('topologyClears')
       lines.removeAll()
+      highlightLines.removeAll()
+      edgePrimitives.length = 0
+      edgeRoutePositions.length = 0
       starBillboards.clear()
       starNodes.clear()
       renderedNodePositions.clear()
@@ -1009,26 +1180,24 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
       hoveredStarId = undefined
 
       nodePrimitives.clear()
-      edgePrimitives.length = 0
     } else {
-      // These small overlays change with selection; topology and active packet
-      // animations remain in place.
+      // Selection/highlight overlays are cheap to rebuild; the routed base
+      // geometry remains cached and is not recreated for a simple selection.
       searchHighlightPoints.removeAll()
       labels.removeAll()
+      if (changedIds.size > 0) highlightLines.removeAll()
     }
     const nodeScale = options.nodeScale ?? 2
     const showRouterLabels = options.showRouterLabels ?? true
     const showNodeLabels = options.showNodeLabels ?? true
     const pointScale = clampNodeScale(nodeScale)
+    const clarityLines = options.clarityLines ?? true
+    const geographicRouting = options.geographicRouting ?? true
     const nodeEyeOffset = getNodeEyeOffset(pointScale)
     const spreadScale = pointScale * LINK_SPREAD_MULTIPLIER
     const renderNodes = graph.nodes.filter((node) => shouldRenderRouterNode(node, expandedRouterParentIds))
     const visibleRenderNodes = renderNodes.filter(node => isTopologyNodeVisible(node, options))
     const renderLabelIds = selectRenderableLabelIds(visibleRenderNodes, showRouterLabels, showNodeLabels, is2DMode)
-    const linkCurveSegments = largeGraph
-      ? is2DMode ? LARGE_GRAPH_LINK_CURVE_SEGMENTS_2D : LARGE_GRAPH_LINK_CURVE_SEGMENTS
-      : is2DMode ? LINK_CURVE_SEGMENTS_2D : LINK_CURVE_SEGMENTS
-
     const nodeById = new Map(renderNodes.map((node) => [node.id, node]))
     const renderGeos = reuse ? lastRenderGeos : getAvoidedRenderGeos(renderNodes, nodeById, spreadScale)
     lastRenderGeos = renderGeos
@@ -1036,36 +1205,151 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
 
     // A group-level toggle skips whole primitive collections without marking
     // every polyline's vertex data dirty.
-    setTopologyVisibility(options.visibleTypes)
+    setTopologyVisibility(options.visibleTypes ?? currentVisibleTypes)
 
-    graph.edges.forEach((edge, edgeIndex) => {
-      const from = nodeById.get(edge.from)
-      const to = nodeById.get(edge.to)
-      if (!from || !to) return
-      const visible = isTopologyNodeVisible(from, options) && isTopologyNodeVisible(to, options)
+    if (!reuse) {
+      if (clarityLines) {
+        const routeGroups = new Map<string, RoutedLineGroup>()
+        const edgeCount = graph.edges.length
+        const opacityFactor = Math.max(
+          edgeCount > 30_000 ? 0.35 : 0.5,
+          Math.min(1, Math.sqrt(3_200 / Math.max(1, edgeCount))),
+        )
 
-      if (reuse) {
-        const line = edgePrimitives[edgeIndex]
-        if (changedIds.has(from.id) || changedIds.has(to.id)) {
-          if (line) {
-            line.width = getEdgeWidth(from, to, pointScale)
-            line.material = getRenderEdgeMaterial(edge, from, to)
+        graph.edges.forEach((edge, edgeIndex) => {
+          const from = nodeById.get(edge.from)
+          const to = nodeById.get(edge.to)
+          if (!from || !to) return
+
+          const fromGeo = getRenderGeoPoint(from, renderGeos)
+          const toGeo = getRenderGeoPoint(to, renderGeos)
+          const distance = getGeographicDistanceDegrees(fromGeo, toGeo)
+          const route = geographicRouting
+            ? getGeographicRoute(fromGeo, toGeo)
+            : getGreatCircleRoute(fromGeo, toGeo)
+          const remote = distance > 30
+          // 2D uses the exact map surface. 3D lifts the line slightly above the
+          // ellipsoid, matching the subtle surface-trace look of the reference HTML.
+          const height = is2DMode ? 0 : remote ? 23_000 : 16_500
+          const positions = route.points.map(point => Cartesian3.fromDegrees(
+            point.lon,
+            clampLatitude(point.lat),
+            height,
+          ))
+          edgeRoutePositions[edgeIndex] = positions
+
+          if (positions.length < 2) return
+          const visibilityGroup = getEdgeVisibilityGroup(from, to)
+          // Merge adjacent segments across route keys within the same visibility
+          // class. This reduces polyline count and deduplicates shared paths.
+          const groupKey = `${visibilityGroup}|${remote ? 'remote' : 'local'}`
+          let group = routeGroups.get(groupKey)
+          if (!group) {
+            group = { visibilityGroup, remote, segments: [], seen: new Set<string>() }
+            routeGroups.set(groupKey, group)
           }
+
+          for (let index = 1; index < route.points.length; index += 1) {
+            const fromPoint = route.points[index - 1]!
+            const toPoint = route.points[index]!
+            const fromKey = getRoutedPointKey(fromPoint)
+            const toKey = getRoutedPointKey(toPoint)
+            if (fromKey === toKey) continue
+            const segmentKey = fromKey < toKey ? `${fromKey}>${toKey}` : `${toKey}>${fromKey}`
+            if (group.seen.has(segmentKey)) continue
+            group.seen.add(segmentKey)
+            group.segments.push({
+              fromKey,
+              toKey,
+              from: { ...fromPoint, height },
+              to: { ...toPoint, height },
+            })
+          }
+        })
+
+        const width = is2DMode ? 0.9 : edgeCount > 30_000 ? 0.8 : 1.0
+        for (const group of routeGroups.values()) {
+          if (!group.segments.length) continue
+          const chains = buildRoutedLineChains(group.segments)
+          const baseColor = is2DMode
+            ? ROUTED_2D_LINE_COLOR
+            : group.remote ? ROUTED_REMOTE_LINE_COLOR : ROUTED_LOCAL_LINE_COLOR
+          // Cesium blends overlapping polylines separately. Keep 2D alpha lower
+          // than 3D, but high enough to remain legible over neutral source tiles.
+          const alpha = is2DMode
+            ? 0.12 * opacityFactor
+            : (group.remote ? 0.27 : 0.24) * opacityFactor
+          const visible = group.visibilityGroup.split(':').every(type => {
+            return type === 'other' || currentVisibleTypes?.[type as GlobeTopologyType] !== false
+          })
+
+          chains.forEach((chain) => {
+            lines.add({
+              positions: chain.map(point => Cartesian3.fromDegrees(point.lon, point.lat, point.height)),
+              width,
+              // Each Cesium Polyline owns its Material; do not share one instance.
+              material: createColorMaterial(baseColor.withAlpha(alpha)),
+            }, group.visibilityGroup, visible)
+          })
         }
-        return
+      } else {
+        // Keep the original raised curves available as an explicit fallback.
+        graph.edges.forEach((edge, edgeIndex) => {
+          const from = nodeById.get(edge.from)
+          const to = nodeById.get(edge.to)
+          if (!from || !to) return
+          const sameParentRouterEdge = !edge.internalRouterLink
+            && from.kind === 'dot'
+            && to.kind === 'dot'
+            && from.parentId
+            && from.parentId === to.parentId
+          const positions = sameParentRouterEdge
+            ? getSameParentCurvePositions(from, to, renderGeos, pointScale)
+            : getSmoothLinkCurvePositions(from, to, renderGeos, pointScale)
+          edgeRoutePositions[edgeIndex] = positions
+          const visible = isTopologyNodeVisible(from, { visibleTypes: currentVisibleTypes })
+            && isTopologyNodeVisible(to, { visibleTypes: currentVisibleTypes })
+          edgePrimitives[edgeIndex] = lines.add({
+            positions,
+            width: getEdgeWidth(from, to, pointScale),
+            material: getRenderEdgeMaterial(edge, from, to),
+          }, getEdgeVisibilityGroup(from, to), visible)
+        })
       }
-      const sameParentRouterEdge = !edge.internalRouterLink && from.kind === 'dot' && to.kind === 'dot' && from.parentId && from.parentId === to.parentId
-      const positions = sameParentRouterEdge
-        ? getSameParentCurvePositions(from, to, renderGeos, pointScale, linkCurveSegments)
-        : getSmoothLinkCurvePositions(from, to, renderGeos, pointScale, linkCurveSegments)
+    } else if (!clarityLines) {
+      graph.edges.forEach((edge, edgeIndex) => {
+        const from = nodeById.get(edge.from)
+        const to = nodeById.get(edge.to)
+        if (!from || !to || (!changedIds.has(from.id) && !changedIds.has(to.id))) return
+        const line = edgePrimitives[edgeIndex]
+        if (!line) return
+        line.width = getEdgeWidth(from, to, pointScale)
+        line.material = getRenderEdgeMaterial(edge, from, to)
+      })
+    }
 
-      edgePrimitives[edgeIndex] = lines.add({
-        positions,
-        width: getEdgeWidth(from, to, pointScale),
-        material: getRenderEdgeMaterial(edge, from, to),
-      }, getEdgeVisibilityGroup(from, to), visible)
-    })
+    // Keep selection/search highlighting as a sparse overlay so shared route
+    // segments can be deduplicated without losing the existing highlight UX.
+    if (clarityLines && (!reuse || changedIds.size > 0)) {
+      graph.edges.forEach((edge, edgeIndex) => {
+        const from = nodeById.get(edge.from)
+        const to = nodeById.get(edge.to)
+        const positions = edgeRoutePositions[edgeIndex]
+        if (!from || !to || !positions || positions.length < 2) return
+        const highlightedTogether = from.highlighted && to.highlighted
+        const searchHighlightedTogether = from.searchHighlighted && to.searchHighlighted
+        if (!highlightedTogether && !searchHighlightedTogether) return
+        const visible = isTopologyNodeVisible(from, { visibleTypes: currentVisibleTypes })
+          && isTopologyNodeVisible(to, { visibleTypes: currentVisibleTypes })
+        highlightLines.add({
+          positions,
+          width: Math.max(1.8, getEdgeWidth(from, to, pointScale) * 1.5),
+          material: getRenderEdgeMaterial(edge, from, to),
+        }, getEdgeVisibilityGroup(from, to), visible)
+      })
+    }
 
+    twoDNodeEntries.length = 0
     renderNodes.forEach((node) => {
       const position = getRenderPosition(node, renderGeos, pointScale)
       renderedNodes.set(node.id, node)
@@ -1076,7 +1360,7 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
       }
 
       const nodeVisible = isTopologyNodeVisible(node, options)
-      if (node.searchHighlighted && nodeVisible) {
+      if (!is2DMode && node.searchHighlighted && nodeVisible) {
         searchHighlightPoints.add({
           id: node,
           position,
@@ -1089,7 +1373,9 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         }, node.topologyType ?? 'other', nodeVisible)
       }
-      if (changedIds.has(node.id)) {
+      if (is2DMode) {
+        twoDNodeEntries.push({ node, position, showLabel: renderLabelIds.has(node.id) })
+      } else if (changedIds.has(node.id)) {
         if (node.kind === 'star') {
           const billboard = upsertNode(node.id, true, {
             id: node,
@@ -1133,7 +1419,7 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
         }
       }
 
-      if (renderLabelIds.has(node.id)) {
+      if (!is2DMode && renderLabelIds.has(node.id)) {
         labels.add({
           position,
           text: node.label,
@@ -1159,6 +1445,15 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
       setHoveredStar(hovered)
     }
   }
+
+  // Build the land mask once per app session. If the first graph rendered
+  // before it was ready, rebuild its line geometry when the coast field arrives.
+  void initializeGeographicRouting().then((ready) => {
+    if (!ready || sceneDestroyed || !latestGraph) return
+    if (latestRenderOptions.clarityLines === false || latestRenderOptions.geographicRouting === false) return
+    previousGraph = undefined
+    renderGraph(latestGraph, latestRenderOptions)
+  })
 
   function updatePacketHops() {
     if (packetHopTracks.length === 0) return
@@ -1341,6 +1636,20 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
   }
 
   function pickGlobeNode(position: Cartesian2) {
+    if (is2DMode) {
+      let pickedNode: GlobeNode | undefined
+      let bestDistanceSquared = Number.POSITIVE_INFINITY
+      for (const candidate of projectedTwoDNodes) {
+        const dx = candidate.x - position.x
+        const dy = candidate.y - position.y
+        const distanceSquared = dx * dx + dy * dy
+        if (distanceSquared > candidate.radius * candidate.radius || distanceSquared >= bestDistanceSquared) continue
+        pickedNode = candidate.node
+        bestDistanceSquared = distanceSquared
+      }
+      return pickedNode
+    }
+
     const pickedObjects = viewer.scene.drillPick(position, 12) as Array<{ id?: GlobeNode }>
     const pickedNodes = pickedObjects
       .map((picked) => picked.id)
@@ -1472,6 +1781,7 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
     },
     setTopologyVisibility,
     destroy() {
+      sceneDestroyed = true
       clearFlashNodes()
       clearPacketAnimations()
       if (hoverPickTimerId !== undefined) {
@@ -1482,6 +1792,8 @@ export function createMap3DScene(container: HTMLElement, options: Map3DSceneOpti
       viewer.camera.moveEnd.removeEventListener(endInteractionMode)
       viewer.scene.preRender.removeEventListener(updatePacketHops)
       viewer.scene.postUpdate.removeEventListener(requestPacketAnimationFrame)
+      removeTwoDPostRenderListener?.()
+      twoDNodeCanvas?.remove()
       viewer.destroy()
     },
   }

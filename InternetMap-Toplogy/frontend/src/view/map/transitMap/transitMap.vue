@@ -17,6 +17,7 @@ const onTransitNumChange = (currentValue: number) => {
   if (!mapRef.value?.mapUi) return
   try {
     mapRef.value?.mapUi.onTransitNumChange(currentValue as number)
+    mapRef.value?.refreshTopologyIndex()
   } catch (e) {
     ElNotification({
       type: 'error',
@@ -25,10 +26,11 @@ const onTransitNumChange = (currentValue: number) => {
     } as any)
   }
 }
-const onTransitsCheckedChange = (currentValue: number) => {
+const onTransitsCheckedChange = (currentValue: number[]) => {
   if (!mapRef.value?.mapUi) return
   try {
-    mapRef.value?.mapUi.onTransitsCheckedChange(currentValue as number)
+      mapRef.value?.mapUi.onTransitsCheckedChange(currentValue)
+    mapRef.value?.refreshTopologyIndex()
   } catch (e) {
     ElNotification({
       type: 'error',

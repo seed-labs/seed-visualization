@@ -35,6 +35,12 @@ flowchart LR
 - 默认端口：`7071`
 - 挂载：`/var/run/docker.sock`
 
+## Kubernetes Runtime
+
+`emulator-service` 通过 `RUNTIME_BACKEND` 选择 Docker 或 Kubernetes Runtime。Kubernetes 模式下，服务通过 kubeconfig 访问指定 Namespace 中的 Pod，并将 Pod 信息映射到现有容器 API；Pod 网络信息来自 CNI 的 `network-status` 注解，具体行为、配置、权限要求和已知限制见 [Kubernetes Runtime 适配说明](./emulator-service-kubernetes-runtime.md)。
+
+Docker 与 Kubernetes 的整体兼容设计及实施状态见[Docker / Kubernetes 兼容适配设计说明](./seed-visualization_Docker_K8s.md)。
+
 ## 测试覆盖
 
 Mermaid 测试覆盖图见 [emulator-service-testing.md](./test/emulator-service-testing.md)。

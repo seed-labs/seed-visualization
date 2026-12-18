@@ -9,6 +9,7 @@ import {
 } from '@/view/map/shared/services/emulatorTopologyGraph'
 import type { GlobeGraph, GlobeNode } from '@/view/map/shared/services/globeGraph'
 import { waitForBrowserPaint } from '@/view/map/shared/services/map3dGraph'
+import { isTransitRouterNode } from '@/view/map/shared/services/topologyNodeRules'
 import { filterGraphEdgesByPath } from '@/view/map/shared/services/packetPathGraphFilter'
 import {
   buildTopologySearchSuggestions,
@@ -35,9 +36,7 @@ const emptyStats: EmulatorTopologyStats = {
 }
 
 function isTransitRouter(node: EmulatorNode) {
-  const info = node.meta?.emulatorInfo
-  const name = String(info?.name ?? '')
-  return ['Router', 'BorderRouter', 'Route Server'].includes(info?.role ?? '') && /^r\d+$/i.test(name)
+  return isTransitRouterNode(node)
 }
 
 function createAsSummary(nodes: EmulatorNode[]) {
@@ -50,7 +49,10 @@ function createAsSummary(nodes: EmulatorNode[]) {
     summary.routers += 1
     counts.set(asn, summary)
   })
-  return Array.from(counts.values()).sort((left, right) => Number(left.asn) - Number(right.asn))
+  return Array.from(counts.values()).sort((left, right) => {
+    if (right.routers !== left.routers) return right.routers - left.routers
+    return Number(left.asn) - Number(right.asn)
+  })
 }
 
 function createAsDetails(nodes: EmulatorNode[]) {
@@ -89,6 +91,7 @@ export function useEmulatorTopologyGraph(options: EmulatorTopologyGraphControlle
   const containers = shallowRef<EmulatorNode[]>([])
   const networks = shallowRef<EmulatorNetwork[]>([])
   const loadingVisible = ref(false)
+  const loadingMessage = ref('Loading topology...')
   const waitingForGraphRender = ref(false)
   const orientToInitialNode = ref(true)
   const nodeScale = ref(2)
@@ -110,24 +113,35 @@ export function useEmulatorTopologyGraph(options: EmulatorTopologyGraphControlle
     router: true,
     host: true,
   })
+  const collapseTwoLinkNetworks = ref(false)
 
   let renderGeneration = 0
   let pendingRenderedGraph: GlobeGraph | undefined
 
   function updateVisibleStats() {
-    const visibleNodeIds = new Set(graph.value.nodes
-      .filter(node => !node.topologyType || visibleTypes.value[node.topologyType])
-      .map(node => node.id))
+    const visibleNodes = graph.value.nodes.filter(node => !node.topologyType || visibleTypes.value[node.topologyType])
+    const visibleNodeIds = new Set(visibleNodes.map(node => node.id))
+    const renderedNodeCounts = visibleNodes.reduce((counts, node) => {
+      if (node.topologyType === 'ix') counts.ix += 1
+      else if (node.topologyType === 'router') counts.routers += 1
+      else if (node.topologyType === 'network') counts.networks += 1
+      else if (node.topologyType === 'host') counts.hosts += 1
+      return counts
+    }, { ix: 0, routers: 0, networks: 0, hosts: 0 })
     stats.value = {
       ...stats.value,
+      renderedNodeCounts,
       renderedNodes: visibleNodeIds.size,
       renderedLinks: graph.value.edges.filter(edge => visibleNodeIds.has(edge.from) && visibleNodeIds.has(edge.to)).length,
     }
   }
 
   watch(
-    () => [visibleTypes.value.ix, visibleTypes.value.network, visibleTypes.value.router, visibleTypes.value.host],
-    updateVisibleStats,
+    () => [visibleTypes.value.ix, visibleTypes.value.network, visibleTypes.value.router, visibleTypes.value.host, collapseTwoLinkNetworks.value],
+    () => {
+      updateVisibleStats()
+      if (containers.value.length > 0 || networks.value.length > 0) renderGraph(false)
+    },
   )
 
   const selectedAsnValues = computed({
@@ -188,13 +202,16 @@ export function useEmulatorTopologyGraph(options: EmulatorTopologyGraphControlle
   async function setTopologyData(value: { nodes: EmulatorNode[]; nets: EmulatorNetwork[] }, orientToGraph = true) {
     containers.value = toRaw(value.nodes ?? [])
     networks.value = toRaw(value.nets ?? [])
-    resetTopologyFilters()
+    visibleTypes.value = { ix: true, network: true, router: true, host: true }
+    selectedAsns.value = new Set()
+    selectedIxNames.value = new Set()
     await renderGraph(orientToGraph)
   }
 
   async function renderGraph(orientToGraph = true) {
     const generation = ++renderGeneration
     loadingVisible.value = true
+    loadingMessage.value = `Preparing ${containers.value.length.toLocaleString()} nodes and ${networks.value.length.toLocaleString()} networks...`
     waitingForGraphRender.value = true
     pendingRenderedGraph = undefined
     orientToInitialNode.value = orientToGraph
@@ -202,10 +219,12 @@ export function useEmulatorTopologyGraph(options: EmulatorTopologyGraphControlle
     await waitForBrowserPaint()
     if (generation !== renderGeneration) return
 
-    const result = createEmulatorTopologyGraph(containers.value, networks.value, {
+    loadingMessage.value = 'Building globe graph...'
+    const result = await createEmulatorTopologyGraph(containers.value, networks.value, {
       // Keep all Settings categories in the scene. Cesium toggles their
       // visibility without rebuilding topology geometry.
-      visibleTypes: { ix: true, network: true, router: true, host: true },
+      visibleTypes: visibleTypes.value,
+      collapseTwoLinkNetworks: collapseTwoLinkNetworks.value,
       keyword: '',
       selectedAsns: Array.from(selectedAsns.value),
       selectedIxNames: Array.from(selectedIxNames.value),
@@ -225,6 +244,7 @@ export function useEmulatorTopologyGraph(options: EmulatorTopologyGraphControlle
     if (graph.value.nodes.length === 0) {
       ElMessage.warning('No nodes matched the current view.')
     }
+    return result
   }
 
   function createDisplayGraph(source: GlobeGraph): GlobeGraph {
@@ -337,6 +357,7 @@ export function useEmulatorTopologyGraph(options: EmulatorTopologyGraphControlle
     containers,
     networks,
     loadingVisible,
+    loadingMessage,
     waitingForGraphRender,
     orientToInitialNode,
     nodeScale,
@@ -355,6 +376,7 @@ export function useEmulatorTopologyGraph(options: EmulatorTopologyGraphControlle
     selectedNode,
     stats,
     visibleTypes,
+    collapseTwoLinkNetworks,
     selectedNodeSummary,
     ixSummaries,
     asSummaries,

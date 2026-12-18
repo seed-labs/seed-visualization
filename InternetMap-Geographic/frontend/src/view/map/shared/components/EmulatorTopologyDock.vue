@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <aside
     class="emulator-topology-3d-dock"
     :class="{ 'is-collapsed': collapsed, 'is-large-graph': stats.renderedNodes >= 4000 || stats.renderedLinks >= 4000 }"
@@ -17,6 +17,9 @@
         <div class="emulator-topology-3d-header-title">
           <strong>{{ title }}</strong>
           <span>{{ stats.renderedNodes }} nodes / {{ stats.renderedLinks }} links</span>
+          <span v-if="stats.renderedNodeCounts" class="emulator-topology-3d-node-counts">
+            IX {{ stats.renderedNodeCounts.ix }} · Routers {{ stats.renderedNodeCounts.routers }} · Networks {{ stats.renderedNodeCounts.networks }} · Hosts {{ stats.renderedNodeCounts.hosts }}
+          </span>
         </div>
         <div class="emulator-topology-3d-header-actions">
           <el-button class="emulator-topology-3d-icon-button" :icon="RefreshRight" circle size="small" @click="$emit('refresh')" />
@@ -55,9 +58,12 @@
         v-else-if="activePage === 'settings'"
         v-model:keyword="keyword"
         v-model:visible-types="visibleTypes"
+        v-model:collapse-two-link-networks="collapseTwoLinkNetworks"
         v-model:node-scale="nodeScale"
         v-model:show-node-labels="showNodeLabels"
         v-model:show-hover-details="showHoverDetails"
+        v-model:clarity-lines="clarityLines"
+        v-model:geographic-routing="geographicRouting"
         :query-search-suggestions="querySearchSuggestions"
         @apply-search="$emit('applySearch')"
         @clear-search="$emit('clearSearch')"
@@ -188,9 +194,12 @@ const selectedAsnValues = defineModel<string[]>('selectedAsnValues', { required:
 const selectedIxNameValues = defineModel<string[]>('selectedIxNameValues', { required: true })
 const keyword = defineModel<string>('keyword', { required: true })
 const visibleTypes = defineModel<EmulatorTopologyVisibleTypesModel>('visibleTypes', { required: true })
+const collapseTwoLinkNetworks = defineModel<boolean>('collapseTwoLinkNetworks', { required: true })
 const nodeScale = defineModel<number>('nodeScale', { required: true })
 const showNodeLabels = defineModel<boolean>('showNodeLabels', { required: true })
 const showHoverDetails = defineModel<boolean>('showHoverDetails', { required: true })
+const clarityLines = defineModel<boolean>('clarityLines', { required: true })
+const geographicRouting = defineModel<boolean>('geographicRouting', { required: true })
 const showAsDetails = defineModel<boolean>('showAsDetails', { required: true })
 const trafficFilterInput = defineModel<string>('trafficFilterInput', { required: true })
 const trafficPlaybackTimingMode = defineModel<'interval' | 'timeline'>('trafficPlaybackTimingMode', { required: true })
@@ -322,6 +331,13 @@ defineEmits<{
     color: rgba(196, 225, 255, 0.72);
     font-size: 12px;
   }
+}
+
+.emulator-topology-3d-header-title .emulator-topology-3d-node-counts {
+  color: rgba(196, 225, 255, 0.72);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
 }
 
 .emulator-topology-3d-header-actions {

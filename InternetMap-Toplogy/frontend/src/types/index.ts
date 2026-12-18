@@ -46,6 +46,7 @@ export interface IXProvider {
     ixNum: Ref<number>,
     ixNumMax: Ref<number>,
     ixOptions: Ref<{ label: string; value: string }[]>,
+    ixSelected: Ref<string[]>,
     onIXNumChange: (val: number) => void,
     onIXBlur: (val: string[]) => void,
 }
@@ -62,4 +63,5 @@ export interface transitProvider {
 
 export interface IframeQueryData {
   cmd: string
+  containerId?: string
 }

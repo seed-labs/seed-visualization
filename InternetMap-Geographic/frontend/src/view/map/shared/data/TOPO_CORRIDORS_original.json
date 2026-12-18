@@ -1,0 +1,276 @@
+[
+  {
+    "id": "transatlantic",
+    "a": "North America",
+    "b": "Europe",
+    "ga": {
+      "lat": 40.7,
+      "lon": -74
+    },
+    "gb": {
+      "lat": 51.5,
+      "lon": -0.1
+    },
+    "sea": [
+      {
+        "lat": 47.5,
+        "lon": -52
+      },
+      {
+        "lat": 51,
+        "lon": -35
+      },
+      {
+        "lat": 50,
+        "lon": -17
+      }
+    ]
+  },
+  {
+    "id": "transpacific",
+    "a": "North America",
+    "b": "Asia",
+    "ga": {
+      "lat": 47.6,
+      "lon": -122.3
+    },
+    "gb": {
+      "lat": 35.7,
+      "lon": 139.7
+    },
+    "sea": [
+      {
+        "lat": 30,
+        "lon": -150
+      },
+      {
+        "lat": 22,
+        "lon": -158
+      },
+      {
+        "lat": 31,
+        "lon": -178
+      },
+      {
+        "lat": 37,
+        "lon": 166
+      }
+    ]
+  },
+  {
+    "id": "europe-asia",
+    "a": "Europe",
+    "b": "Asia",
+    "ga": {
+      "lat": 43.3,
+      "lon": 5.4
+    },
+    "gb": {
+      "lat": 1.35,
+      "lon": 103.8
+    },
+    "sea": [
+      {
+        "lat": 30,
+        "lon": 32
+      },
+      {
+        "lat": 22,
+        "lon": 40
+      },
+      {
+        "lat": 14,
+        "lon": 52
+      },
+      {
+        "lat": 8,
+        "lon": 72
+      },
+      {
+        "lat": 7,
+        "lon": 90
+      }
+    ]
+  },
+  {
+    "id": "europe-africa",
+    "a": "Europe",
+    "b": "Africa",
+    "ga": {
+      "lat": 38.7,
+      "lon": -9.1
+    },
+    "gb": {
+      "lat": 14.7,
+      "lon": -17.5
+    },
+    "sea": [
+      {
+        "lat": 28,
+        "lon": -16
+      },
+      {
+        "lat": 21,
+        "lon": -17
+      }
+    ]
+  },
+  {
+    "id": "north-south-america",
+    "a": "North America",
+    "b": "South America",
+    "ga": {
+      "lat": 25.8,
+      "lon": -80.2
+    },
+    "gb": {
+      "lat": 4.7,
+      "lon": -74.1
+    },
+    "sea": [
+      {
+        "lat": 21,
+        "lon": -78
+      },
+      {
+        "lat": 15,
+        "lon": -79
+      },
+      {
+        "lat": 9,
+        "lon": -78
+      }
+    ]
+  },
+  {
+    "id": "south-america-europe",
+    "a": "Europe",
+    "b": "South America",
+    "ga": {
+      "lat": 38.7,
+      "lon": -9.1
+    },
+    "gb": {
+      "lat": -8.1,
+      "lon": -34.9
+    },
+    "sea": [
+      {
+        "lat": 28,
+        "lon": -17
+      },
+      {
+        "lat": 15,
+        "lon": -23
+      },
+      {
+        "lat": 2,
+        "lon": -28
+      }
+    ]
+  },
+  {
+    "id": "africa-asia",
+    "a": "Africa",
+    "b": "Asia",
+    "ga": {
+      "lat": 30,
+      "lon": 32
+    },
+    "gb": {
+      "lat": 25.2,
+      "lon": 55.3
+    },
+    "sea": [
+      {
+        "lat": 22,
+        "lon": 39
+      },
+      {
+        "lat": 15,
+        "lon": 48
+      },
+      {
+        "lat": 12,
+        "lon": 54
+      }
+    ]
+  },
+  {
+    "id": "asia-oceania",
+    "a": "Asia",
+    "b": "Oceania",
+    "ga": {
+      "lat": 1.35,
+      "lon": 103.8
+    },
+    "gb": {
+      "lat": -33.9,
+      "lon": 151.2
+    },
+    "sea": [
+      {
+        "lat": -5,
+        "lon": 113
+      },
+      {
+        "lat": -12,
+        "lon": 130
+      },
+      {
+        "lat": -20,
+        "lon": 143
+      }
+    ]
+  },
+  {
+    "id": "north-america-oceania",
+    "a": "North America",
+    "b": "Oceania",
+    "ga": {
+      "lat": 34.05,
+      "lon": -118.24
+    },
+    "gb": {
+      "lat": -33.9,
+      "lon": 151.2
+    },
+    "sea": [
+      {
+        "lat": 21,
+        "lon": -158
+      },
+      {
+        "lat": -18,
+        "lon": 178
+      },
+      {
+        "lat": -28,
+        "lon": 160
+      }
+    ]
+  },
+  {
+    "id": "south-america-africa",
+    "a": "Africa",
+    "b": "South America",
+    "ga": {
+      "lat": -33.9,
+      "lon": 18.4
+    },
+    "gb": {
+      "lat": -23.55,
+      "lon": -46.63
+    },
+    "sea": [
+      {
+        "lat": -32,
+        "lon": 5
+      },
+      {
+        "lat": -29,
+        "lon": -12
+      }
+    ]
+  }
+]

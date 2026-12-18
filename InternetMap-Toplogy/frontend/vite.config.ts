@@ -51,11 +51,6 @@ export default defineConfig(({mode}) => {
             open: env.VITE_FRONTEND_OPEN === 'true',
             host: env.VITE_FRONTEND_HOST,
             proxy: {
-                [env.VITE_SERVER_URL_PREFIX]: {
-                    target: env.VITE_PROXY_ADDRESS,
-                    changeOrigin: true,
-                    // rewrite: (path) => path.replace(new RegExp(env.VITE_APP_BASE_URL), ''),
-                },
                 [env.VITE_SERVER_EMULATOR_URL_PREFIX]: {
                     target: env.VITE_PROXY_EMULATOR_ADDRESS,
                     changeOrigin: true,

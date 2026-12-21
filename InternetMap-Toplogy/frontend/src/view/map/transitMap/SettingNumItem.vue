@@ -3,6 +3,7 @@ import {inject, computed, reactive} from "vue";
 import type {transitProvider} from "@/types/index.ts"
 import type {TransitsEmulatorNodeInfo} from "@/utils/types.ts";
 import {allLoading} from "@/utils/tools.ts";
+import {QuestionFilled} from '@element-plus/icons-vue'
 
 const KEY = 'transitNumProvide'
 const injected = inject(KEY) as transitProvider;
@@ -98,13 +99,24 @@ const onSwitchChange = (val: boolean) => {
 
 <template>
   <el-form-item label="Num of Transit" prop="number" label-width="150px">
-    <el-input-number
-        v-model="transitNum"
-        :step="1"
-        @change="onTransitNumChange"
-        :max="transitNumMax"
-        :min=0
-    />
+    <div class="transit-number-control">
+      <el-input-number
+          v-model="transitNum"
+          :step="1"
+          @change="onTransitNumChange"
+          :max="transitNumMax"
+          :min="0"
+      />
+      <el-tooltip placement="top" effect="dark" :show-after="200">
+        <template #content>
+          <div class="weight-help-content">
+            <strong>Transit AS weight</strong>
+            <p>Based on the number of Router and BorderRouter nodes in an AS. ASs with more router nodes rank first; ties are ordered by ASN.</p>
+          </div>
+        </template>
+        <el-icon class="weight-help"><QuestionFilled /></el-icon>
+      </el-tooltip>
+    </div>
   </el-form-item>
   <el-form-item label="Transits" prop="transits" label-width="150px">
     <el-tooltip content="Click to display transit details">
@@ -200,4 +212,20 @@ const onSwitchChange = (val: boolean) => {
   max-width: 800px;
   max-height: 800px;
 }
+.weight-help {
+  color: var(--el-color-info);
+  cursor: help;
+  font-size: 16px;
+}
+.transit-number-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.weight-help-content {
+  width: 240px;
+  white-space: normal;
+  line-height: 1.5;
+}
+.weight-help-content p { margin: 4px 0 0; }
 </style>

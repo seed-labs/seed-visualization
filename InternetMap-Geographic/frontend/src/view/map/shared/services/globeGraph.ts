@@ -242,7 +242,9 @@ export function createGlobeGraph(vertices: Vertex[], edges: Edge[]): GlobeGraph 
 
   const placedStarPoints = [...knownStarPoints]
   missingStarVertices.forEach((vertex) => {
-    const point = chooseFallbackStarPoint(placedStarPoints)
+    const point = placedStarPoints.length > 1000
+      ? { lat: -70 + Math.random() * 140, lon: -180 + Math.random() * 360 }
+      : chooseFallbackStarPoint(placedStarPoints)
     starPositions.set(vertex.id, point)
     placedStarPoints.push(point)
   })

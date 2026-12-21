@@ -4,9 +4,7 @@ import {dealTransitWeight} from "@/utils/tools.ts";
 export class DataSource extends BaseDataSource {
     visDataSet(transitsNumber: number): { vertices: Vertex[], edges: Edge[] } {
         let groups = new Set<string>()
-        if (transitsNumber <= 0) {
-            return {vertices: this.vertices, edges: this.edges}
-        }
+        if (transitsNumber <= 0) return this.visDataSetByAsn([])
 
         const transitsWithWeight = dealTransitWeight(this.vertices)
         for (const transit of transitsWithWeight) {
@@ -22,12 +20,7 @@ export class DataSource extends BaseDataSource {
     visDataSetByAsn(selectedGroups: number[] | string[]): { vertices: Vertex[], edges: Edge[] } {
         const nodes = this.vertices;
         const edges = this.edges;
-        if (selectedGroups.length === 0) {
-            return {
-                vertices: nodes,
-                edges: edges
-            };
-        }
+        if (selectedGroups.length === 0) return {vertices: [], edges: []}
         const _selectedGroups = selectedGroups.map(item => item.toString())
         const nodeMap = new Map<string, Vertex>();
         nodes.forEach(node => nodeMap.set(node.id, node));

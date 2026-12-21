@@ -5,6 +5,7 @@ import { RuntimeClient } from '../runtime/types';
 
 export interface Session {
     stream: Duplex,
+    identity?: string,
     resize?: (size: { h: number, w: number }) => Promise<void>
 };
 
@@ -64,11 +65,15 @@ export class SessionManager implements LogProducer {
      */
     hasSession(fullId: string): boolean {
         return this._sessions[fullId] && this._sessions[fullId].stream.writable;
+        // const stream = this._sessions[fullId]?.stream;
+        // return !!stream && !stream.destroyed && stream.writable && !stream.readableEnded;
     }
 
     getExistingSession(fullId: string): Session | undefined {
         const session = this._sessions[fullId];
-        return session?.stream.writable ? session : undefined;
+        return session && !session.stream.destroyed && session.stream.writable && !session.stream.readableEnded
+            ? session
+            : undefined;
     }
 
     /**
@@ -100,14 +105,25 @@ export class SessionManager implements LogProducer {
         var fullId = idIsResolved ? id : await this._getContainerRealId(id);
         this._logger.trace(`${id}'s full id: ${fullId}.`)
 
-        if (this._sessions[fullId]) {
-            var session = this._sessions[fullId];
-            this._logger.debug(`found existing session for ${id}, try re-attach...`);
-            var stream = session.stream;
-            if (stream.writable) {
-                this._logger.info(`attached to existing session for ${id}.`);
-                return session;
+        const existingSession = this._sessions[fullId];
+        if (existingSession) {
+            this._logger.debug(`found existing session for ${id}, checking whether it is reusable...`);
+            const stream = existingSession.stream;
+            const streamIsOpen = !stream.destroyed && stream.writable && !stream.readableEnded;
+            if (streamIsOpen) {
+                try {
+                    const currentIdentity = await this._runtime.getSessionIdentity(fullId);
+                    if (existingSession.identity === currentIdentity) {
+                        this._logger.info(`attached to existing session for ${id}.`);
+                        return existingSession;
+                    }
+                } catch (error) {
+                    this._logger.warn(`existing session target ${id} is no longer available; opening a new session.`, error);
+                }
             }
+
+            delete this._sessions[fullId];
+            stream.destroy();
             this._logger.info(`existing session for ${id} is invalid, creating new session.`);
         }
 
@@ -123,8 +139,18 @@ export class SessionManager implements LogProducer {
 
         this._sessions[fullId] = {
             stream,
+            identity: runtimeSession.identity,
             resize: runtimeSession.resize
         };
+
+        const clearSession = () => {
+            if (this._sessions[fullId]?.stream === stream) {
+                delete this._sessions[fullId];
+            }
+        };
+        stream.once('close', clearSession);
+        stream.once('end', clearSession);
+        stream.once('error', clearSession);
 
         if (this._newSessionCallback) {
             this._newSessionCallback(fullId, this._sessions[fullId]);

@@ -73,7 +73,7 @@ const getContainers: () => Promise<SeedContainerInfo[]> = async function () {
 
         withMeta.meta = {
             hasSession: socketHandler.getSessionManager().hasSession(c.id),
-            emulatorInfo: Emulator.ParseNodeMeta(withMeta.Labels)
+            emulatorInfo: runtime.parseNodeMeta(c)
         };
 
         return withMeta;
@@ -81,6 +81,16 @@ const getContainers: () => Promise<SeedContainerInfo[]> = async function () {
 
     // filter out undefine (not our nodes)
     return _containers.filter(c => c.meta.emulatorInfo.name);
+}
+
+async function getContainerCandidates(id: string): Promise<SeedContainerInfo[]> {
+    const containers = await getContainers();
+
+    // Kubernetes IDs include namespace and pod name, so require the full ID.
+    // Docker keeps its existing container-ID prefix matching behavior.
+    return ['kubernetes', 'k8s'].includes(runtime.kind)
+        ? containers.filter(container => container.Id === id)
+        : containers.filter(container => container.Id.startsWith(id));
 }
 socketHandler.getLoggers().forEach(logger => logger.setSettings({
     minLevel: 'warn'
@@ -97,6 +107,12 @@ router.get('/env.js', (req, res, next) => {
     };
     res.setHeader('Content-Type', 'application/javascript');
     res.send(`window.__ENV__ = ${JSON.stringify(envVarsForFrontend)}`);
+});
+router.get('/runtime', (req, res) => {
+    res.json({
+        ok: true,
+        result: { kind: runtime.kind }
+    });
 });
 router.get('/network', async function (req, res, next) {
     var networks = await runtime.listNetworks();
@@ -119,6 +135,23 @@ router.get('/network', async function (req, res, next) {
     });
 });
 router.get('/container', async function (req, res, next) {
+    const id = req.query.id;
+    if (id !== undefined) {
+        if (typeof id !== 'string' || id.length === 0) {
+            res.json({ok: false, result: 'A single non-empty id query parameter is required.'});
+            return;
+        }
+
+        const candidates = await getContainerCandidates(id);
+        if (candidates.length !== 1) {
+            res.json({ok: false, result: `no match or multiple match for container ID ${id}.`});
+            return;
+        }
+
+        res.json({ok: true, result: candidates[0]});
+        return;
+    }
+
     const containers = await getContainers();
 
     res.json({
@@ -165,33 +198,13 @@ router.post('/uninstall', express.json(), async function (req, res, next) {
     }
     res.json(ret);
 });
-router.get('/container/:id', async function (req, res, next) {
-    var id = req.params.id;
-
-    var candidates = (await getContainers())
-        .filter(c => c.Id.startsWith(id));
-
-    if (candidates.length != 1) {
-        res.json({
-            ok: false,
-            result: `no match or multiple match for container ID ${id}.`
-        });
-    } else {
-        var result: any = candidates[0];
-        result.meta = {
-            hasSession: socketHandler.getSessionManager().hasSession(result.Id),
-            emulatorInfo: Emulator.ParseNodeMeta(result.Labels)
-        };
-        res.json({
-            ok: true, result
-        });
+router.get('/container/net', async function (req, res, next) {
+    const id = req.query.id;
+    if (typeof id !== 'string' || id.length === 0) {
+        res.json({ok: false, result: 'A single non-empty id query parameter is required.'});
+        return;
     }
-});
-router.get('/container/:id/net', async function (req, res, next) {
-    let id = req.params.id;
-
-    var candidates = (await getContainers())
-        .filter(c => c.Id.startsWith(id));
+    const candidates = await getContainerCandidates(id);
 
     if (candidates.length != 1) {
         res.json({
@@ -208,11 +221,13 @@ router.get('/container/:id/net', async function (req, res, next) {
         result: await controller.isNetworkConnected(node.Id)
     });
 });
-router.post('/container/:id/net', express.json(), async function (req, res, next) {
-    let id = req.params.id;
-
-    var candidates = (await getContainers())
-        .filter(c => c.Id.startsWith(id));
+router.post('/container/net', express.json(), async function (req, res, next) {
+    const id = req.query.id;
+    if (typeof id !== 'string' || id.length === 0) {
+        res.json({ok: false, result: 'A single non-empty id query parameter is required.'});
+        return;
+    }
+    const candidates = await getContainerCandidates(id);
 
     if (candidates.length != 1) {
         res.json({
@@ -349,11 +364,13 @@ router.post('/host', express.json(), async function (req, res, next) {
         result: ""
     });
 })
-router.get('/container/:id/bgp', async function (req, res, next) {
-    let id = req.params.id;
-
-    var candidates = (await getContainers())
-        .filter(c => c.Id.startsWith(id));
+router.get('/container/bgp', async function (req, res, next) {
+    const id = req.query.id;
+    if (typeof id !== 'string' || id.length === 0) {
+        res.json({ok: false, result: 'A single non-empty id query parameter is required.'});
+        return;
+    }
+    const candidates = await getContainerCandidates(id);
 
     if (candidates.length != 1) {
         res.json({
@@ -370,12 +387,14 @@ router.get('/container/:id/bgp', async function (req, res, next) {
         result: await controller.listBgpPeers(node.Id)
     });
 });
-router.post('/container/:id/bgp/:peer', express.json(), async function (req, res, next) {
-    let id = req.params.id;
-    let peer = req.params.peer;
-
-    var candidates = (await getContainers())
-        .filter(c => c.Id.startsWith(id));
+router.post('/container/bgp', express.json(), async function (req, res, next) {
+    const id = req.query.id;
+    const peer = req.query.peer;
+    if (typeof id !== 'string' || id.length === 0 || typeof peer !== 'string' || peer.length === 0) {
+        res.json({ok: false, result: 'Non-empty id and peer query parameters are required.'});
+        return;
+    }
+    const candidates = await getContainerCandidates(id);
 
     if (candidates.length != 1) {
         res.json({
@@ -439,12 +458,15 @@ router.post('/packet', express.json(), async function (req, res, next) {
 });
 
 export function registerWebSocketRoutes() {
-    router.ws('/console/:id', async function (ws, req) {
+    router.ws('/console', async function (ws, req) {
         try {
             if (process.env.CONSOLE === 'false') {
                 throw Error('CONSOLE is not enabled');
             }
-            const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+            const id = req.query.id;
+            if (typeof id !== 'string' || !id) {
+                throw Error('Missing console node ID query parameter.');
+            }
             await socketHandler.handleSession(ws, id);
         } catch (e) {
             if (ws.readyState == 1) {

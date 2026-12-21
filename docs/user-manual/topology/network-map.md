@@ -25,6 +25,8 @@ Use collapse to reduce clutter around a region, then expand it when you need its
 
 You can drag nodes to more readable positions. To keep a position after dragging, enable **Settings ? Drag Fixed**. To let the layout move them again, turn that option off. See [Search and display settings](search-display.md).
 
+The Settings panel can be dragged and does not block the map while open. Its **Topology Explorer** option opens a second draggable panel listing all IXs and Transit ASs in the loaded topology. Items visible in the current map are blue and clickable; black items are not currently shown. Selecting an IX or AS highlights the corresponding map nodes. Closing Explorer clears the highlight and turns its Settings switch off. Both panels can remain open while you use the map and the other panel.
+
 If the diagram is empty, check that you opened the live page for the intended experiment. Ask the operator whether the experiment has finished starting before retrying.
 
 [Back to Topology](README.md)

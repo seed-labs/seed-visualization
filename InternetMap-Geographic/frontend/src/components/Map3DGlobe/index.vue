@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <section ref="containerRef" class="map-globe" />
 </template>
 
@@ -24,6 +24,8 @@ const props = defineProps<{
   sceneMode?: Map3DSceneMode
   hoverEnabled?: boolean
   visibleTypes?: EmulatorTopologyVisibleTypes
+  clarityLines?: boolean
+  geographicRouting?: boolean
 }>()
 const emit = defineEmits<{
   rendered: [graph: GlobeGraph]
@@ -42,6 +44,8 @@ function render() {
     showRouterLabels: props.showRouterLabels,
     showNodeLabels: props.showNodeLabels,
     expandedRouterParentIds: props.expandedRouterParentIds,
+    clarityLines: props.clarityLines ?? true,
+    geographicRouting: props.geographicRouting ?? true,
   }
   sceneApi?.renderGraph(renderedGraph, options)
   sceneApi?.setTopologyVisibility(props.visibleTypes)
@@ -106,6 +110,8 @@ watch(
     props.showNodeLabels,
     props.expandedRouterParentIds,
     props.orientToGraph,
+    props.clarityLines,
+    props.geographicRouting,
   ],
   render,
   { deep: false },

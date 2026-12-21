@@ -362,7 +362,7 @@ export function genVisData(composeData: ComposeData, projectName = "demo_output"
                     emulatorInfo: {
                         nets: netsInfo,
                         asn: Number(labels['org.seedsecuritylabs.seedemu.meta.asn'] || 0),
-                        name: nodeName,
+                        name: nodeName || String(labels['org.seedsecuritylabs.seedemu.meta.nodename'] || svcName),
                         role: labels['org.seedsecuritylabs.seedemu.meta.role'] || '',
                         displayname: labels['org.seedsecuritylabs.seedemu.meta.displayname'] || '',
                         description: labels['org.seedsecuritylabs.seedemu.meta.description'] || '',

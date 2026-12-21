@@ -177,6 +177,8 @@ const rows = computed(() => {
       { label: 'ASN', value: String(info.asn ?? '-') },
       { label: 'Name', value: info.name || '-' },
       { label: 'Role', value: info.role || '-' },
+      { label: 'Latitude', value: props.node.lat.toFixed(4) },
+      { label: 'Longitude', value: props.node.lon.toFixed(4) },
     ]
   }
 
@@ -189,6 +191,8 @@ const rows = computed(() => {
       { label: 'Scope', value: info.scope || '-' },
       { label: 'Name', value: info.name || '-' },
       { label: 'Prefix', value: info.prefix || '-' },
+      { label: 'Latitude', value: props.node.lat.toFixed(4) },
+      { label: 'Longitude', value: props.node.lon.toFixed(4) },
     ]
   }
 

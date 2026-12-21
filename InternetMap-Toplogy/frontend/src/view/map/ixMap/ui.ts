@@ -10,6 +10,7 @@ export interface IxMapUiOtherConfiguration {
         ixNumberValue: Ref<number>,
         ixNumberMaxValue: Ref<number>,
         ixOptions: Ref<any>,
+        ixSelected: Ref<string[]>,
     },
 }
 
@@ -20,6 +21,7 @@ export class MapUi extends BaseMapUi {
     private _ixNumber: Ref<number>;
     private _ixNumberMax: Ref<number>;
     private _ixOptions: Ref<any>;
+    private _ixSelected: Ref<string[]>;
     declare protected _datasource: DataSource;
 
     /**
@@ -34,6 +36,7 @@ export class MapUi extends BaseMapUi {
         this._ixNumber = ixConfig.settingControls.ixNumberValue;
         this._ixNumberMax = ixConfig.settingControls.ixNumberMaxValue;
         this._ixOptions = ixConfig.settingControls.ixOptions
+        this._ixSelected = ixConfig.settingControls.ixSelected
     }
 
     getDataSetOrigin() {
@@ -49,6 +52,7 @@ export class MapUi extends BaseMapUi {
                 value: ix.meta.emulatorInfo.name,
             }
         })
+        this._ixSelected.value = this._datasource.ixs.map(ix => ix.meta.emulatorInfo.name)
     }
 
     async start() {
@@ -65,11 +69,16 @@ export class MapUi extends BaseMapUi {
     }
 
     onIXNumChange(currentValue: number) {
-        const {vertices, edges} = this._datasource.visDataSet(currentValue)
+        const selected = this._datasource.ixs.slice(0, Math.max(0, currentValue)).map(ix => ix.meta.emulatorInfo.name)
+        this._ixSelected.value = selected
+        this._ixNumber.value = selected.length
+        const {vertices, edges} = this._datasource.visDataSetByIX(selected)
         this._updateMap(vertices, edges)
     }
 
     onIXBlur(currentValue: string[]) {
+        this._ixSelected.value = [...currentValue]
+        this._ixNumber.value = currentValue.length
         const {vertices, edges} = this._datasource.visDataSetByIX(currentValue)
         this._updateMap(vertices, edges)
     }

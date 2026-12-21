@@ -1,11 +1,13 @@
 import Dockerode from 'dockerode';
 import { Readable, Writable } from 'stream';
 import { getDockerOptions } from '../utils/docker-client';
+import { Emulator, SeedEmulatorNode } from '../utils/seedemu-meta';
 import {
     RuntimeClient,
     RuntimeExecOptions,
     RuntimeExecResult,
     RuntimeNetwork,
+    RuntimeNodeIdentity,
     RuntimeNode,
     RuntimeSession
 } from './types';
@@ -32,17 +34,29 @@ export class DockerRuntimeClient implements RuntimeClient {
         this._docker = Object.keys(options).length > 0 ? new Dockerode(options) : new Dockerode();
     }
 
+    formatNodeId(identity: RuntimeNodeIdentity): string {
+        return identity.name;
+    }
+
+    parseNodeId(nodeId: string): RuntimeNodeIdentity {
+        return {name: nodeId};
+    }
+
     async listNodes(): Promise<RuntimeNode[]> {
         const containers = await this._docker.listContainers();
 
         return containers.map(container => ({
-            id: container.Id,
+            id: this.formatNodeId({name: container.Id}),
             name: container.Names?.[0]?.replace(/^\//, '') || container.Id,
             runtime: this.kind,
             labels: container.Labels || {},
             status: container.State,
             raw: container
         }));
+    }
+
+    parseNodeMeta(node: RuntimeNode): SeedEmulatorNode {
+        return Emulator.ParseNodeMeta(node.labels);
     }
 
     async listNetworks(): Promise<RuntimeNetwork[]> {
@@ -65,6 +79,11 @@ export class DockerRuntimeClient implements RuntimeClient {
         }
 
         return candidates[0].id;
+    }
+
+    async getSessionIdentity(nodeId: string): Promise<string> {
+        // Docker container IDs are immutable and identify a container instance.
+        return nodeId;
     }
 
     async exec(nodeId: string, cmd: string[], options: RuntimeExecOptions = {}): Promise<RuntimeExecResult> {

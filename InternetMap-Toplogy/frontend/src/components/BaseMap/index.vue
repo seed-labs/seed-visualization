@@ -1,5 +1,5 @@
 <script setup lang="ts" xmlns="http://www.w3.org/1999/html">
-import {ref, onMounted, reactive, nextTick, shallowRef, type PropType, type Component, onBeforeUnmount} from "vue";
+import {ref, onMounted, reactive, nextTick, shallowRef, watch, type PropType, type Component, onBeforeUnmount} from "vue";
 import {ElMessageBox, type TabsPaneContext} from 'element-plus'
 import {ElNotification, ElMessage} from "element-plus";
 import type {Details} from '@/types'
@@ -67,6 +67,17 @@ const ruleForm = reactive<RuleForm>({
   services: []
 })
 const allService = ref<string[]>([])
+const topologyIndexVisible = ref(false)
+const topologyIndex = ref<{
+  ixs: {label: string; value: string; visible: boolean}[];
+  asns: {label: string; value: number; visible: boolean}[]
+}>({ixs: [], asns: []})
+const refreshTopologyIndex = () => {
+  if (mapUi.value) topologyIndex.value = mapUi.value.getTopologyIndex()
+}
+watch(topologyIndexVisible, (visible) => {
+  if (!visible) mapUi.value?.clearTopologyHighlight()
+})
 const replayState = reactive({
   recording: false,
   replayPos: 0,
@@ -351,26 +362,28 @@ onMounted(() => {
     if (mapUi.value instanceof MapUi) {
       await mapUi.value?.start();
     } else {
-      ElMessageBox.confirm(
-          'Whether to display all the nodes of the Internet Map ?',
-          'Notice',
-          {
-            confirmButtonText: 'Yes',
-            cancelButtonText: 'No',
-            type: 'info',
-          }
-      ).then(async () => {
+      try {
+        await ElMessageBox.confirm(
+            'Whether to display all the nodes of the Internet Map ?',
+            'Notice',
+            {
+              confirmButtonText: 'Yes',
+              cancelButtonText: 'No',
+              type: 'info',
+            }
+        );
         await mapUi.value?.start();
-      }).catch(async () => {
+      } catch {
         await mapUi.value?.partStart()
         ElMessage({
           type: 'info',
           message: 'Please select the options to be displayed in the "Settings -> Categories" section.',
         })
-      })
+      }
     }
     if (mapUi.value) {
       hostWsSet(mapUi.value)
+      refreshTopologyIndex()
     }
     packetWsSet()
 
@@ -393,7 +406,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocumentPointerDown)
   document.removeEventListener('keydown', onDocumentKeydown)
 })
-defineExpose({mapUi})
+defineExpose({mapUi, refreshTopologyIndex})
 </script>
 
 <template>
@@ -446,6 +459,47 @@ defineExpose({mapUi})
   </el-col>
   <div class="map-area">
     <div class="map" id="map" data-testid="base-map-canvas"></div>
+    <el-dialog
+        v-model="topologyIndexVisible"
+        title="Topology Explorer"
+        width="360px"
+        draggable
+        :modal="false"
+        :modal-penetrable="true"
+        :lock-scroll="false"
+        :close-on-click-modal="false"
+        :z-index="1990"
+        @open="refreshTopologyIndex"
+        class="topology-explorer-dialog"
+    >
+      <el-scrollbar max-height="60vh">
+        <section class="topology-explorer-section">
+          <div class="topology-explorer-heading">
+            <span>IX</span><el-tag size="small" effect="plain">{{ topologyIndex.ixs.length }}</el-tag>
+          </div>
+          <el-empty v-if="!topologyIndex.ixs.length" description="No IX in loaded topology" :image-size="44" />
+          <el-space v-else wrap :size="8">
+            <template v-for="item in topologyIndex.ixs" :key="item.value">
+              <el-button v-if="item.visible" link type="primary" @click="mapUi?.highlightTopologyItem('ix', item.value)">{{ item.label }}</el-button>
+              <el-text v-else>{{ item.label }}</el-text>
+            </template>
+          </el-space>
+        </section>
+        <el-divider />
+        <section class="topology-explorer-section">
+          <div class="topology-explorer-heading">
+            <span>Transit AS</span><el-tag size="small" effect="plain">{{ topologyIndex.asns.length }}</el-tag>
+          </div>
+          <el-empty v-if="!topologyIndex.asns.length" description="No Transit AS in loaded topology" :image-size="44" />
+          <el-space v-else wrap :size="8">
+            <template v-for="item in topologyIndex.asns" :key="item.value">
+              <el-button v-if="item.visible" link type="primary" @click="mapUi?.highlightTopologyItem('asn', item.value)">{{ item.label }}</el-button>
+              <el-text v-else>{{ item.label }}</el-text>
+            </template>
+          </el-space>
+        </section>
+      </el-scrollbar>
+    </el-dialog>
     <div class="panel log-panel" id="log-panel">
       <el-button id="log-panel-toggle" data-testid="base-map-log-toggle" :icon="logBtnClick ? ArrowUpBold : ArrowDownBold"
                  @click="logBtnClick = !logBtnClick">Log
@@ -486,7 +540,10 @@ defineExpose({mapUi})
       width="500"
       draggable
       :modal="false"
+      :modal-penetrable="true"
       :lock-scroll="false"
+      :close-on-click-modal="false"
+      :z-index="1995"
       @close="inputActiveName = 'filter'"
       custom-class="no-overlay-dialog"
   >
@@ -503,6 +560,9 @@ defineExpose({mapUi})
       <el-tab-pane label="Settings" name="settings" data-testid="base-map-settings-tab">
         <el-form-item label="Drag Fixed" prop="dragFixed" label-width="150px">
           <el-switch v-model="ruleForm.dragFixed" @change="onDragFixedChange"/>
+        </el-form-item>
+        <el-form-item label="Topology Explorer" label-width="150px">
+          <el-switch v-model="topologyIndexVisible" />
         </el-form-item>
         <component
             :is="props.settingNumItem"
@@ -634,6 +694,13 @@ defineExpose({mapUi})
   margin-left: 10px;
   width: 95%;
 }
+
+:deep(.topology-explorer-dialog) { margin: 8vh 16px 0 auto; }
+:deep(.topology-explorer-dialog .el-dialog__body) { padding-top: 8px; }
+:deep(.no-overlay-dialog) { margin: 8vh auto 0 16px; }
+.topology-explorer-section { padding: 4px 8px; }
+.topology-explorer-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-weight: 600; }
+.topology-explorer-section :deep(.el-empty) { padding: 8px 0; }
 
 :deep(.node-detail-value) {
   display: inline-block;

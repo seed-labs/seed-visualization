@@ -85,7 +85,8 @@ describe('api v1 remote Docker integration', () => {
 
   it('requests a specific container from the configured remote Docker daemon', async () => {
     const response = await request(app)
-      .get(`/api/v1/container/${primaryContainer.Id}`)
+      .get('/api/v1/container')
+      .query({ id: primaryContainer.Id })
       .expect(200);
 
     expect(response.body.ok).toBe(true);
@@ -95,7 +96,8 @@ describe('api v1 remote Docker integration', () => {
 
   it('returns an error when a requested container does not exist', async () => {
     const response = await request(app)
-      .get(`/api/v1/container/${MISSING_CONTAINER_ID}`)
+      .get('/api/v1/container')
+      .query({ id: MISSING_CONTAINER_ID })
       .expect(200);
 
     expect(response.body.ok).toBe(false);
@@ -104,7 +106,8 @@ describe('api v1 remote Docker integration', () => {
 
   it('returns an error for network status when the container id is invalid', async () => {
     const response = await request(app)
-      .get(`/api/v1/container/${MISSING_CONTAINER_ID}/net`)
+      .get('/api/v1/container/net')
+      .query({ id: MISSING_CONTAINER_ID })
       .expect(200);
 
     expect(response.body.ok).toBe(false);
@@ -113,7 +116,8 @@ describe('api v1 remote Docker integration', () => {
 
   it('does not change network status when the container id is invalid', async () => {
     const response = await request(app)
-      .post(`/api/v1/container/${MISSING_CONTAINER_ID}/net`)
+      .post('/api/v1/container/net')
+      .query({ id: MISSING_CONTAINER_ID })
       .send({ status: false })
       .expect(200);
 
@@ -179,7 +183,8 @@ describe('api v1 remote Docker integration', () => {
 
   it('returns an error for BGP peer listing when the container id is invalid', async () => {
     const response = await request(app)
-      .get(`/api/v1/container/${MISSING_CONTAINER_ID}/bgp`)
+      .get('/api/v1/container/bgp')
+      .query({ id: MISSING_CONTAINER_ID })
       .expect(200);
 
     expect(response.body.ok).toBe(false);
@@ -188,7 +193,8 @@ describe('api v1 remote Docker integration', () => {
 
   it('does not change BGP peer state when the container id is invalid', async () => {
     const response = await request(app)
-      .post(`/api/v1/container/${MISSING_CONTAINER_ID}/bgp/integration-peer`)
+      .post('/api/v1/container/bgp')
+      .query({ id: MISSING_CONTAINER_ID, peer: 'integration-peer' })
       .send({ status: false })
       .expect(200);
 
@@ -208,7 +214,8 @@ describe('api v1 remote Docker integration', () => {
 
   sessionIt('queries network status through a real remote Docker container', async () => {
     const response = await request(app)
-      .get(`/api/v1/container/${primaryContainer.Id}/net`)
+      .get('/api/v1/container/net')
+      .query({ id: primaryContainer.Id })
       .expect(200);
 
     expect(response.body.ok).toBe(true);
@@ -241,7 +248,8 @@ describe('api v1 remote Docker integration', () => {
 
   mutationIt('temporarily changes network status for a real remote Docker container', async () => {
     await request(app)
-      .post(`/api/v1/container/${primaryContainer.Id}/net`)
+      .post('/api/v1/container/net')
+      .query({ id: primaryContainer.Id })
       .send({ status: false })
       .expect(200)
       .expect((response) => {
@@ -249,7 +257,8 @@ describe('api v1 remote Docker integration', () => {
       });
 
     await request(app)
-      .post(`/api/v1/container/${primaryContainer.Id}/net`)
+      .post('/api/v1/container/net')
+      .query({ id: primaryContainer.Id })
       .send({ status: true })
       .expect(200)
       .expect((response) => {

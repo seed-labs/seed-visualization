@@ -989,7 +989,7 @@ export class MapUi {
                     consoleLink.innerText = 'Launch console';
                     consoleLink.classList.add(CLICK_CLASS.CONSOLE_CLASS);
                     consoleLink.setAttribute("params", JSON.stringify({
-                        nodeId: node.Id.substr(0, 12),
+                        nodeId: node.Id,
                         label: vertex.label,
                     }))
                     detail4.data["Launch console"] = consoleLink.outerHTML
@@ -1453,7 +1453,12 @@ export class MapUi {
     }
 
     public createWindow(nodeId: string, title: string, queryData: IframeQueryData = {cmd: ''}) {
-        this._windowManager.createWindow(nodeId.substr(0, 12), title, queryData, true);
+        this._windowManager.createWindow(
+            nodeId.substr(0, 12),
+            title,
+            {...queryData, containerId: nodeId},
+            true
+        );
     }
 
     public setBackgroundImg(src: string) {
@@ -1732,7 +1737,7 @@ export class MapUi {
             let _params = target?.getAttribute('params');
             if (_params) {
                 const {nodeId, label} = JSON.parse(_params)
-                this._windowManager.createWindow(nodeId.substr(0, 12), label);
+                this.createWindow(nodeId, label);
             }
         }
     }
@@ -1790,5 +1795,62 @@ export class MapUi {
     }
     updateNodeStyle = (style: {}) => {
         this._nodes.update(style);
+    }
+
+    /** Highlight an IX star or an AS's routers and directly connected networks. */
+    highlightTopologyItem(kind: 'ix' | 'asn', value: string | number) {
+        const vertices = (this._nodes.get() as Vertex[]).filter(vertex => !vertex.hidden);
+        const edges = this._edges.get() as Edge[];
+        const sourceStyles = new Map(this._datasource.vertices.map(vertex => [vertex.id, vertex]));
+        const nodeById = new Map(vertices.map(vertex => [vertex.id, vertex]));
+        const targets = new Set<string>();
+        if (kind === 'ix') {
+            const ix = vertices.find(vertex => vertex.shape === 'star' && vertex.object.meta.emulatorInfo.name === value);
+            if (ix) targets.add(ix.id);
+        } else {
+            const routerIds = new Set(vertices.filter(vertex => vertex.type === 'node' && vertex.group === String(value) && vertex.shape === 'dot').map(vertex => vertex.id));
+            routerIds.forEach(id => targets.add(id));
+            edges.forEach(edge => {
+                if (routerIds.has(edge.from) && nodeById.get(edge.to)?.type === 'network') targets.add(edge.to);
+                if (routerIds.has(edge.to) && nodeById.get(edge.from)?.type === 'network') targets.add(edge.from);
+            });
+        }
+        this._nodes.update(vertices.map(vertex => {
+            const original = sourceStyles.get(vertex.id);
+            return {id: vertex.id, borderWidth: targets.has(vertex.id) ? 5 : (vertex.collapsed ? 3 : (original?.borderWidth ?? 1))};
+        }));
+    }
+
+    clearTopologyHighlight() {
+        const sourceStyles = new Map(this._datasource.vertices.map(vertex => [vertex.id, vertex]));
+        this._nodes.update((this._nodes.get() as Vertex[]).map(vertex => {
+            const original = sourceStyles.get(vertex.id);
+            return {id: vertex.id, borderWidth: vertex.collapsed ? 3 : (original?.borderWidth ?? 1)};
+        }));
+    }
+
+    getTopologyIndex() {
+        const visibleVertices = (this._nodes.get() as Vertex[]).filter(vertex => !vertex.hidden);
+        const visibleIxNames = new Set(visibleVertices.filter(vertex => vertex.shape === 'star')
+            .map(vertex => String(vertex.object.meta.emulatorInfo.name)));
+        const visibleTransitAsns = new Set(visibleVertices.filter(vertex => {
+            if (vertex.type !== 'node' || vertex.shape !== 'dot' || !vertex.group) return false;
+            const info = vertex.object.meta.emulatorInfo;
+            return 'role' in info && ['Router', 'BorderRouter'].includes(info.role) && info.nets?.[0]?.name !== 'net0';
+        }).map(vertex => Number(vertex.group)));
+        const ixs = this._datasource.ixs.map(ix => {
+            const info = ix.meta.emulatorInfo;
+            return {
+                label: info.displayname || `${info.scope}/${info.name}`,
+                value: String(info.name),
+                visible: visibleIxNames.has(String(info.name))
+            };
+        });
+        const asns = this._datasource.transits.map(transit => ({
+            label: `AS${transit.asn}`,
+            value: transit.asn,
+            visible: visibleTransitAsns.has(transit.asn)
+        }));
+        return {ixs, asns};
     }
 }

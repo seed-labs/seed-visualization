@@ -11,10 +11,12 @@ const IX_NUM_KEY = 'ixNumProvide'
 const ixNum = ref(0);
 const ixNumMax = ref(0);
 const ixOptions = ref([])
+const ixSelected = ref<string[]>([])
 const onIXNumChange = (currentValue: number) => {
   if (!mapRef.value?.mapUi) return
   try {
     mapRef.value?.mapUi.onIXNumChange(currentValue as number)
+    mapRef.value?.refreshTopologyIndex()
   } catch (e) {
     ElNotification({
       type: 'error',
@@ -27,6 +29,7 @@ const onIXBlur = (currentValue: string[]) => {
   if (!mapRef.value?.mapUi) return
   try {
     mapRef.value?.mapUi.onIXBlur(currentValue)
+    mapRef.value?.refreshTopologyIndex()
   } catch (e) {
     ElNotification({
       type: 'error',
@@ -39,6 +42,7 @@ provide(IX_NUM_KEY, {
       ixNum,
       ixNumMax,
       ixOptions,
+      ixSelected,
       onIXNumChange,
       onIXBlur,
     }
@@ -49,6 +53,7 @@ const ixMapUiOtherConfiguration: IxMapUiOtherConfiguration = {
     ixNumberValue: ixNum,
     ixNumberMaxValue: ixNumMax,
     ixOptions: ixOptions,
+    ixSelected,
   },
 }
 </script>

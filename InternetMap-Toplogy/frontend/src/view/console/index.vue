@@ -44,7 +44,8 @@ onMounted(async () => {
   const [id, queryString] = hash.split('?')
   const queryData = parseQueryData<IframeQueryData>(queryString || '', 'data')
   const cmd = queryData?.cmd || ''
-  const ws = await initConsole(id!, term, cmd)
+  const containerId = queryData?.containerId || id!
+  const ws = await initConsole(containerId, term, cmd)
   window.addEventListener('message', (e) => {
     if (!ws) {
       return

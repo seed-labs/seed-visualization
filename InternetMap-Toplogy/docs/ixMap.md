@@ -10,8 +10,7 @@ IX refers to the "star" in the map.
 ![ixMap.png](assets/ixMap.png)
 
 ### by number
-The page can change the displayed quantity. The new quantity takes effect when the quantity input box loses focus.
-ix weight takes priority.
+The `Num of IX` and `IX` controls are synchronized. Changing the number selects that many IXs from the available list; changing the IX selection updates the number. IXs have no weight ranking, so their list order does not represent priority. The number change takes effect immediately, while a manual selection takes effect when focus leaves the selector.
 
 ![ix_by_number.png](assets/ix_by_number.png)
 
@@ -20,6 +19,8 @@ Display according to the ix name of the selected ix. By default, all are display
 
 1. Select IX. 
 2. After making your selection, simply click anywhere outside the IX selection box to take effect.
+
+The Settings panel also provides a `Topology Explorer` switch. When enabled, a draggable panel lists all IXs and Transit ASs in the loaded topology. Items currently visible in the map are blue and clickable; other items remain black. Close the panel or turn off the switch to hide it and clear highlighting. Click an IX to thicken its border. The Settings and Explorer panels can both stay open while you use either one or interact with the map.
 
 ![ix_by_name1.png](assets/ix_by_name1.png)
 ![ix_by_name2.png](assets/ix_by_name2.png)

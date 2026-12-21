@@ -95,11 +95,12 @@ describe('compose-to-visualization conversion', () => {
 describe('graph weighting helpers', () => {
   it('returns router dots ordered by AS transit density', () => {
     const vertices = [
-      { id: 'r1-a', shape: 'dot', group: '1', object: { meta: { emulatorInfo: { name: 'r1' } } } },
-      { id: 'r2-a', shape: 'dot', group: '1', object: { meta: { emulatorInfo: { name: 'r2' } } } },
-      { id: 'r1-b', shape: 'dot', group: '2', object: { meta: { emulatorInfo: { name: 'r1' } } } },
-      { id: 'host', shape: 'dot', group: '3', object: { meta: { emulatorInfo: { name: 'host_0' } } } },
-      { id: 'star', shape: 'star', group: '1', object: { meta: { emulatorInfo: { name: 'r3' } } } },
+      { id: 'r1-a', shape: 'dot', group: '1', object: { meta: { emulatorInfo: { name: 'r1', role: 'Router', nets: [{ name: 'net1' }] } } } },
+      { id: 'r2-a', shape: 'dot', group: '1', object: { meta: { emulatorInfo: { name: 'r2', role: 'Router', nets: [{ name: 'net2' }] } } } },
+      { id: 'r1-b', shape: 'dot', group: '2', object: { meta: { emulatorInfo: { name: 'r1', role: 'BorderRouter', nets: [{ name: 'net3' }] } } } },
+      { id: 'net0-router', shape: 'dot', group: '4', object: { meta: { emulatorInfo: { name: 'r4', role: 'Router', nets: [{ name: 'net0' }] } } } },
+      { id: 'host', shape: 'dot', group: '3', object: { meta: { emulatorInfo: { name: 'host_0', role: 'Host', nets: [{ name: 'net4' }] } } } },
+      { id: 'star', shape: 'star', group: '1', object: { meta: { emulatorInfo: { name: 'r3', role: 'Route Server', nets: [{ name: 'net5' }] } } } },
     ] as Vertex[];
 
     expect(dealTransitWeight(vertices).map((item) => [item.id, item.weight])).toEqual([

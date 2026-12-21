@@ -19,6 +19,10 @@ export interface SeedEmulatorNode extends VertexMeta {
         name?: string;
         address?: string;
     }[];
+    skyseed?: {
+        sceneKind?: string,
+        orbitId?: string,
+    }
 }
 
 export interface SeedEmulatorNet extends VertexMeta {
@@ -83,9 +87,46 @@ export class Emulator {
             if (key === 'custom') node.custom = value;
             if (key === 'geo.lon') node.longitude = value;
             if (key === 'geo.lat') node.latitude = value;
+            if (key === 'skyseed.scene_kind') (node.skyseed ??= {}).sceneKind = value;
+            if (key === 'skyseed.orbit_id') (node.skyseed ??= {}).orbitId = value;
         });
 
         return node;
+    }
+
+    /**
+     * Parse SEED metadata from a Kubernetes Pod.
+     *
+     * The full metadata is stored in Pod annotations using the same keys as
+     * Docker labels. Kubernetes labels only contain a smaller set of fields,
+     * so they are used as fallbacks when the corresponding annotation is not
+     * present.
+     */
+    static ParseKubernetesNodeMeta(pod: any): SeedEmulatorNode {
+        const annotations = pod?.metadata?.annotations || {};
+        const podLabels = pod?.metadata?.labels || {};
+        const labels: { [key: string]: string } = {};
+
+        const labelMappings: { [key: string]: string } = {
+            'seedemu.io/asn': `${META_PREFIX}asn`,
+            'seedemu.io/name': `${META_PREFIX}nodename`,
+            'seedemu.io/role': `${META_PREFIX}role`
+        };
+
+        Object.entries(podLabels).forEach(([key, value]) => {
+            const metadataKey = labelMappings[key];
+            if (metadataKey && typeof value === 'string') {
+                labels[metadataKey] = value;
+            }
+        });
+
+        Object.entries(annotations).forEach(([key, value]) => {
+            if (key.startsWith(META_PREFIX) && typeof value === 'string') {
+                labels[key] = value;
+            }
+        });
+
+        return this.ParseNodeMeta(labels);
     }
 
     /**

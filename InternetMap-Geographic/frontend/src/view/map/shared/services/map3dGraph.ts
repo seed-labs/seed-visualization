@@ -1,5 +1,6 @@
 import type { Edge, Vertex } from '@/utils/map-datasource'
 import type { GlobeGraph } from '@/view/map/shared/services/globeGraph'
+import { isTransitRouterNode } from '@/view/map/shared/services/topologyNodeRules'
 
 type GeoPoint = {
   lat: number
@@ -29,8 +30,7 @@ function makeOffsetPoint(origin: GeoPoint, angle: number, radius = AS_NODE_RADIU
 }
 
 export function isTransitRouter(vertex?: { object?: any }) {
-  const emulatorInfo = vertex?.object?.meta?.emulatorInfo
-  return ['Router', 'BorderRouter'].includes(emulatorInfo?.role)
+  return isTransitRouterNode(vertex?.object)
 }
 
 function buildAdjacency(edges: Edge[]) {
